@@ -322,8 +322,7 @@ export default function Employees() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              setActiveEmployeeModal(emp);
-                              setModalTab('overview');
+                              openEmployeeModal(emp.id, 'overview', false);
                             }}
                             className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                             title="Inspect Profile"
@@ -333,9 +332,7 @@ export default function Employees() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              setActiveEmployeeModal(emp);
-                              setModalTab('evaluations');
-                              setShowAddEvalForm(true);
+                              openEmployeeModal(emp.id, 'evaluations', true);
                             }}
                             className="p-1.5 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
                             title="Record Performance Evaluation"
@@ -378,10 +375,7 @@ export default function Employees() {
             filteredEmployees.map((emp) => (
               <div
                 key={emp.id}
-                onClick={() => {
-                  setActiveEmployeeModal(emp);
-                  setModalTab('overview');
-                }}
+                onClick={() => openEmployeeModal(emp.id, 'overview', false)}
                 className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md hover:border-blue-200 transition-all cursor-pointer group flex flex-col justify-between"
               >
                 <div>
@@ -455,8 +449,7 @@ export default function Employees() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setActiveEmployeeModal(emp);
-                        setModalTab('overview');
+                        openEmployeeModal(emp.id, 'overview', false);
                       }}
                       className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
                     >
@@ -465,9 +458,7 @@ export default function Employees() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setActiveEmployeeModal(emp);
-                        setModalTab('evaluations');
-                        setShowAddEvalForm(true);
+                        openEmployeeModal(emp.id, 'evaluations', true);
                       }}
                       className="text-xs font-semibold text-purple-600 hover:text-purple-700 flex items-center gap-1"
                     >
@@ -502,7 +493,7 @@ export default function Employees() {
         <div className="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-150 my-6">
             <button
-              onClick={() => setActiveEmployeeModal(null)}
+              onClick={() => setActiveEmployeeId(null)}
               className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 p-1 rounded-lg"
             >
               <X className="w-5 h-5" />
@@ -796,7 +787,7 @@ export default function Employees() {
                 <button
                   onClick={() => {
                     const emp = activeEmployeeModal;
-                    setActiveEmployeeModal(null);
+                    setActiveEmployeeId(null);
                     setEditingEmployee(emp);
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
@@ -804,7 +795,7 @@ export default function Employees() {
                   <Edit3 className="w-3.5 h-3.5" /> Edit Details
                 </button>
                 <button
-                  onClick={() => setActiveEmployeeModal(null)}
+                  onClick={() => setActiveEmployeeId(null)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-colors"
                 >
                   Done
