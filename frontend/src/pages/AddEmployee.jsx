@@ -16,6 +16,7 @@ import Badge from '../components/common/Badge';
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
 import { DEPARTMENTS, EVALUATION_PERIODS, getRatingTierFromScore } from '../data/mockData';
+import { getTodayISO } from '../utils/evaluations';
 
 export default function AddEmployee() {
   const navigate = useNavigate();
@@ -31,7 +32,7 @@ export default function AddEmployee() {
     experience: '',
     performanceScore: 70, // 0-100 score slider
     evaluationPeriod: 'Quarterly',
-    evaluationDate: new Date().toISOString().split('T')[0],
+    evaluationDate: getTodayISO(),
     evaluatedBy: user?.name || 'HR Administrator',
     evaluationNotes: '',
     status: 'Active',
@@ -392,6 +393,7 @@ export default function AddEmployee() {
                     </label>
                     <input
                       type="date"
+                      max={getTodayISO()}
                       name="evaluationDate"
                       value={formData.evaluationDate}
                       onChange={handleChange}

@@ -29,9 +29,10 @@ import EditEmployeeModal from '../components/employees/EditEmployeeModal';
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
 import { DEPARTMENTS, EVALUATION_PERIODS, getRatingTierFromScore } from '../data/mockData';
+import { getTodayISO, getLatestValidEvaluation } from '../utils/evaluations';
 
 export default function Employees() {
-  const { employees, deleteEmployee, updateEmployee, recordEvaluation } = useEmployees();
+  const { employees, deleteEmployee, updateEmployee, recordEvaluation, showToast } = useEmployees();
   const { user } = useAuth();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -44,6 +45,11 @@ export default function Employees() {
     () => employees.find((emp) => emp.id === activeEmployeeId) || null,
     [employees, activeEmployeeId]
   );
+  // Appraisal that currently determines the score (latest valid by evaluation date)
+  const latestValidEvaluationId = useMemo(
+    () => getLatestValidEvaluation(activeEmployeeModal?.evaluations)?.id ?? null,
+    [activeEmployeeModal]
+  );
   const [modalTab, setModalTab] = useState('overview'); // 'overview' | 'evaluations'
   const [editingEmployee, setEditingEmployee] = useState(null);
 
@@ -51,7 +57,7 @@ export default function Employees() {
   const [showAddEvalForm, setShowAddEvalForm] = useState(false);
   const [newEvalScore, setNewEvalScore] = useState(80);
   const [newEvalPeriod, setNewEvalPeriod] = useState('Quarterly');
-  const [newEvalDate, setNewEvalDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newEvalDate, setNewEvalDate] = useState(getTodayISO());
   const [newEvalNotes, setNewEvalNotes] = useState('');
 
   const openEmployeeModal = (empId, tab = 'overview', showEval = false) => {
@@ -107,13 +113,19 @@ export default function Employees() {
     e.preventDefault();
     if (!activeEmployeeModal) return;
 
-    recordEvaluation(activeEmployeeModal.id, {
-      score: Number(newEvalScore),
-      period: newEvalPeriod,
-      date: newEvalDate,
-      evaluator: user?.name || 'HR Administrator',
-      notes: newEvalNotes.trim(),
-    });
+    try {
+      recordEvaluation(activeEmployeeModal.id, {
+        score: Number(newEvalScore),
+        period: newEvalPeriod,
+        date: newEvalDate,
+        evaluator: user?.name || 'HR Administrator',
+        notes: newEvalNotes.trim(),
+      });
+    } catch (err) {
+      // Invalid appraisal (e.g. future date): keep the form open so HR can correct it
+      showToast(err.message || 'Unable to record evaluation.', 'error');
+      return;
+    }
 
     setShowAddEvalForm(false);
     setNewEvalNotes('');
@@ -676,6 +688,7 @@ export default function Employees() {
                         </label>
                         <input
                           type="date"
+                          max={getTodayISO()}
                           value={newEvalDate}
                           onChange={(e) => setNewEvalDate(e.target.value)}
                           className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white outline-none"
@@ -756,7 +769,7 @@ export default function Employees() {
 
                           <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 text-[10px] text-slate-400">
                             <span>Evaluated by: <strong>{ev.evaluator || 'HR Admin'}</strong></span>
-                            {idx === 0 && (
+                            {ev.id === latestValidEvaluationId && (
                               <span className="text-purple-600 font-semibold flex items-center gap-0.5">
                                 <CheckCircle2 className="w-3 h-3" /> Latest Active Score
                               </span>

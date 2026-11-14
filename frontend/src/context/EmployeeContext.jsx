@@ -2,8 +2,15 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './AuthContext';
 import { DEFAULT_SETTINGS, getRatingTierFromScore } from '../data/mockData';
+import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../utils/evaluations';
 
 const EmployeeContext = createContext(null);
+
+// Parse stored employees and re-derive each current score from its appraisal history
+const loadEmployees = (stored) => {
+  const parsed = stored ? JSON.parse(stored) : [];
+  return Array.isArray(parsed) ? parsed.map((emp) => withDerivedScore(emp)) : [];
+};
 
 export function EmployeeProvider({ children }) {
   const { user } = useAuth();
@@ -24,8 +31,7 @@ export function EmployeeProvider({ children }) {
   // Load isolated employees
   const [employees, setEmployees] = useState(() => {
     try {
-      const stored = localStorage.getItem(employeesKey);
-      return stored ? JSON.parse(stored) : [];
+      return loadEmployees(localStorage.getItem(employeesKey));
     } catch {
       return [];
     }
@@ -118,7 +124,6 @@ export function EmployeeProvider({ children }) {
       throw new Error(`An employee with email "${cleanEmail}" is already registered in this organization.`);
     }
 
-    const scoreNum = Math.max(0, Math.min(100, Number(newEmpData.performanceScore) || 0));
     const expNum = Math.max(0, Number(newEmpData.experience) || 0);
 
     const skillsArray = Array.isArray(newEmpData.skills)
@@ -127,31 +132,26 @@ export function EmployeeProvider({ children }) {
       ? newEmpData.skills.split(',').map((s) => s.trim()).filter(Boolean)
       : [];
 
-    const evalDate = newEmpData.evaluationDate || new Date().toISOString().split('T')[0];
-    const evalPeriod = newEmpData.evaluationPeriod || 'Quarterly';
-    const evaluatorName = newEmpData.evaluatedBy || user?.name || 'HR Administrator';
-
-    // Initial evaluation history record
-    const initialEvaluation = {
-      id: `eval_${Date.now()}`,
-      score: scoreNum,
-      ratingTier: getRatingTierFromScore(scoreNum),
-      period: evalPeriod,
-      date: evalDate,
-      evaluator: evaluatorName,
+    // Initial evaluation history record (validated: score 0-100, real date, not in the future)
+    const initialEvaluation = createEvaluation({
+      score: newEmpData.performanceScore,
+      period: newEmpData.evaluationPeriod,
+      date: newEmpData.evaluationDate,
+      evaluator: newEmpData.evaluatedBy || user?.name || 'HR Administrator',
       notes: newEmpData.evaluationNotes || 'Initial baseline performance evaluation assigned by HR/Admin upon onboarding.',
-    };
+    });
+    const scoreNum = initialEvaluation.score;
+    const evalPeriod = initialEvaluation.period;
+    const evalDate = initialEvaluation.date;
 
     const id = `EMP-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const newRecord = {
+    const newRecord = withDerivedScore({
       id,
       name: cleanName,
       email: cleanEmail,
       department: newEmpData.department,
       skills: skillsArray,
-      performanceScore: scoreNum,
-      ratingTier: getRatingTierFromScore(scoreNum),
       experience: `${expNum} yrs`,
       experienceYears: expNum,
       role: (newEmpData.role || '').trim() || 'Staff Specialist',
@@ -161,7 +161,7 @@ export function EmployeeProvider({ children }) {
       joinDate: evalDate,
       evaluations: [initialEvaluation],
       createdAt: new Date().toISOString(),
-    };
+    });
 
     setEmployees((prev) => [newRecord, ...prev]);
 
@@ -177,36 +177,28 @@ export function EmployeeProvider({ children }) {
     return newRecord;
   }, [employees, logActivity, showToast, user]);
 
-  // Record a New Performance Evaluation for an employee (updates score & maintains history)
+  // Record a New Performance Evaluation for an employee. History is preserved and the
+  // current score is re-derived from the latest valid appraisal by evaluation date.
+  // Throws (without changing state) if the appraisal is invalid or future-dated.
   const recordEvaluation = useCallback((employeeId, evaluationData) => {
     let empName = 'Employee';
-    const scoreNum = Math.max(0, Math.min(100, Number(evaluationData.score) || 0));
-    const evalDate = evaluationData.date || new Date().toISOString().split('T')[0];
-    const evalPeriod = evaluationData.period || 'Quarterly';
-    const evaluatorName = evaluationData.evaluator || user?.name || 'HR Administrator';
-    const ratingTier = getRatingTierFromScore(scoreNum);
-
-    const newEvalRecord = {
-      id: `eval_${Date.now()}`,
-      score: scoreNum,
-      ratingTier,
-      period: evalPeriod,
-      date: evalDate,
-      evaluator: evaluatorName,
-      notes: evaluationData.notes || `Performance review score updated to ${scoreNum}%.`,
-    };
+    const newEvalRecord = createEvaluation({
+      score: evaluationData.score,
+      period: evaluationData.period,
+      date: evaluationData.date,
+      evaluator: evaluationData.evaluator || user?.name || 'HR Administrator',
+      notes: evaluationData.notes || `Performance review recorded with score ${Number(evaluationData.score)}%.`,
+    });
+    const scoreNum = newEvalRecord.score;
+    const evalPeriod = newEvalRecord.period;
+    const evaluatorName = newEvalRecord.evaluator;
+    const ratingTier = newEvalRecord.ratingTier;
 
     setEmployees((prev) =>
       prev.map((emp) => {
         if (emp.id === employeeId) {
           empName = emp.name;
-          const prevEvaluations = Array.isArray(emp.evaluations) ? emp.evaluations : [];
-          return {
-            ...emp,
-            performanceScore: scoreNum,
-            ratingTier,
-            evaluations: [newEvalRecord, ...prevEvaluations],
-          };
+          return addEvaluationToEmployee(emp, newEvalRecord);
         }
         return emp;
       })
@@ -242,9 +234,12 @@ export function EmployeeProvider({ children }) {
       prev.map((emp) => {
         if (emp.id === id) {
           empName = updatedFields.name || emp.name;
-          const scoreNum = updatedFields.performanceScore !== undefined
-            ? Math.max(0, Math.min(100, Number(updatedFields.performanceScore)))
-            : emp.performanceScore;
+
+          // The performance score and its history can only change through recordEvaluation
+          const profileFields = { ...updatedFields };
+          delete profileFields.performanceScore;
+          delete profileFields.ratingTier;
+          delete profileFields.evaluations;
 
           const expYears = updatedFields.experienceYears !== undefined
             ? Math.max(0, Number(updatedFields.experienceYears))
@@ -258,15 +253,13 @@ export function EmployeeProvider({ children }) {
             ? updatedFields.skills.split(',').map((s) => s.trim()).filter(Boolean)
             : emp.skills;
 
-          return {
+          return withDerivedScore({
             ...emp,
-            ...updatedFields,
-            performanceScore: scoreNum,
-            ratingTier: getRatingTierFromScore(scoreNum),
+            ...profileFields,
             experience: `${expYears} yrs`,
             experienceYears: expYears,
             skills: skillsArray,
-          };
+          });
         }
         return emp;
       })
@@ -314,8 +307,7 @@ export function EmployeeProvider({ children }) {
   // Re-sync from localStorage
   const resyncData = useCallback(() => {
     try {
-      const stored = localStorage.getItem(employeesKey);
-      setEmployees(stored ? JSON.parse(stored) : []);
+      setEmployees(loadEmployees(localStorage.getItem(employeesKey)));
       showToast('Workforce data re-synced from organization storage.', 'info');
     } catch {
       showToast('Error syncing data.', 'error');
