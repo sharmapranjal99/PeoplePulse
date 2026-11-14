@@ -17,6 +17,7 @@
 // and reused by the future Express backend.
 
 import { EVALUATION_PERIODS, getRatingTierFromScore } from '../data/mockData.js';
+import { createEvaluationId } from './ids.js';
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -62,11 +63,12 @@ export function isValidEvaluation(evaluation, today = getTodayISO()) {
 }
 
 // When the appraisal was entered. Legacy records (before recordedAt existed)
-// fall back to the millisecond timestamp encoded in their id ("eval_<ms>").
+// fall back to the millisecond timestamp encoded in their id
+// ("eval_<ms>" legacy, or "eval_<ms>_<random>").
 function getRecordedAtMs(evaluation) {
   const parsed = Date.parse(evaluation?.recordedAt);
   if (Number.isFinite(parsed)) return parsed;
-  const match = /^eval_(\d+)/.exec(String(evaluation?.id ?? ''));
+  const match = /^eval_(\d+)(?:_|$)/.exec(String(evaluation?.id ?? ''));
   return match ? Number(match[1]) : 0;
 }
 
@@ -124,7 +126,7 @@ export function createEvaluation(
   }
 
   const evaluation = {
-    id: `eval_${now.getTime()}`,
+    id: createEvaluationId(now),
     score: numericScore,
     ratingTier: getRatingTierFromScore(numericScore),
     period: evaluationPeriod,
@@ -143,5 +145,16 @@ export function createEvaluation(
 // and re-derives the current score.
 export function addEvaluationToEmployee(employee, evaluation, today = getTodayISO()) {
   const previous = Array.isArray(employee.evaluations) ? employee.evaluations : [];
-  return withDerivedScore({ ...employee, evaluations: [evaluation, ...previous] }, today);
+  // Guarantee the new appraisal's id is unique within this employee's history
+  const existingIds = new Set(previous.map((ev) => String(ev?.id ?? '')));
+  const safeEvaluation = existingIds.has(String(evaluation.id))
+    ? {
+        ...evaluation,
+        id: createEvaluationId(
+          new Date(Date.parse(evaluation.recordedAt) || Date.now()),
+          existingIds
+        ),
+      }
+    : evaluation;
+  return withDerivedScore({ ...employee, evaluations: [safeEvaluation, ...previous] }, today);
 }

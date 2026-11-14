@@ -3,13 +3,15 @@ import { createContext, useContext, useState, useEffect, useMemo, useCallback } 
 import { useAuth } from './AuthContext';
 import { DEFAULT_SETTINGS, getRatingTierFromScore } from '../data/mockData';
 import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../utils/evaluations';
+import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
 
 const EmployeeContext = createContext(null);
 
-// Parse stored employees and re-derive each current score from its appraisal history
+// Parse stored employees, repair only missing/duplicate IDs (unique IDs are kept as-is)
+// and re-derive each current score from its appraisal history
 const loadEmployees = (stored) => {
   const parsed = stored ? JSON.parse(stored) : [];
-  return Array.isArray(parsed) ? parsed.map((emp) => withDerivedScore(emp)) : [];
+  return Array.isArray(parsed) ? ensureUniqueIds(parsed).map((emp) => withDerivedScore(emp)) : [];
 };
 
 export function EmployeeProvider({ children }) {
@@ -144,7 +146,8 @@ export function EmployeeProvider({ children }) {
     const evalPeriod = initialEvaluation.period;
     const evalDate = initialEvaluation.date;
 
-    const id = `EMP-${Math.floor(1000 + Math.random() * 9000)}`;
+    // Collision-checked against every existing employee ID in this organization
+    const id = createEmployeeId(employees.map((e) => e.id));
 
     const newRecord = withDerivedScore({
       id,
