@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { DEFAULT_SETTINGS } from '../data/mockData';
 import { getRatingTier, isTopPerformer, needsImprovement, resolveThresholds } from '../utils/ratings';
@@ -94,12 +94,33 @@ export function EmployeeProvider({ children }) {
     }
   }, [settings, settingsKey]);
 
+  // One toast at a time. Only the latest toast's timer is kept, so an older timer
+  // can never hide a newer toast early.
+  const toastTimerRef = useRef(null);
+
+  const clearToastTimer = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
   const showToast = useCallback((message, type = 'success') => {
+    clearToastTimer();
     setToast({ message, type, id: Date.now() });
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
       setToast(null);
     }, 4000);
-  }, []);
+  }, [clearToastTimer]);
+
+  const dismissToast = useCallback(() => {
+    clearToastTimer();
+    setToast(null);
+  }, [clearToastTimer]);
+
+  // Cancel a pending toast timer when the provider unmounts (e.g. on login/logout)
+  useEffect(() => clearToastTimer, [clearToastTimer]);
 
   const logActivity = useCallback((title, description, type = 'user_action', badge = 'Update', badgeColor = 'blue') => {
     const newAct = {
@@ -419,6 +440,7 @@ export function EmployeeProvider({ children }) {
         kpis,
         toast,
         showToast,
+        dismissToast,
         addEmployee,
         updateEmployee,
         deleteEmployee,

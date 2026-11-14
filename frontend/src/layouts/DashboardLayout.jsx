@@ -7,7 +7,7 @@ import { useEmployees } from '../context/EmployeeContext';
 
 export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { toast } = useEmployees();
+  const { toast, dismissToast } = useEmployees();
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex">
@@ -45,7 +45,7 @@ export default function DashboardLayout() {
       </div>
 
       {/* Global Toast Notification */}
-      <Toast toast={toast} onClose={() => {}} />
+      <Toast toast={toast} onClose={dismissToast} />
     </div>
   );
 }
