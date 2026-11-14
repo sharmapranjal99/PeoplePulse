@@ -15,12 +15,13 @@ import Avatar from '../components/common/Avatar';
 import Badge from '../components/common/Badge';
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
-import { DEPARTMENTS, EVALUATION_PERIODS, getRatingTierFromScore } from '../data/mockData';
+import { DEPARTMENTS, EVALUATION_PERIODS } from '../data/mockData';
 import { getTodayISO } from '../utils/evaluations';
+import { getRatingTier, resolveThresholds } from '../utils/ratings';
 
 export default function AddEmployee() {
   const navigate = useNavigate();
-  const { addEmployee } = useEmployees();
+  const { addEmployee, settings } = useEmployees();
   const { user } = useAuth();
 
   // All fields start completely empty or unselected as required
@@ -113,7 +114,8 @@ export default function AddEmployee() {
     }
   };
 
-  const ratingTier = getRatingTierFromScore(formData.performanceScore);
+  const ratingTier = getRatingTier(formData.performanceScore, settings);
+  const thresholds = resolveThresholds(settings);
 
   return (
     <div className="space-y-6">
@@ -362,9 +364,9 @@ export default function AddEmployee() {
                   />
                   <div className="flex justify-between text-[10px] text-slate-400 mt-1">
                     <span>0% (Needs Improvement)</span>
-                    <span>60% (Meets Standard)</span>
-                    <span>75% (Exceeding)</span>
-                    <span>90%+ (Outstanding)</span>
+                    <span>{thresholds.improvement}% (Meets Expectations)</span>
+                    <span>{thresholds.exceeding}% (Exceeding)</span>
+                    <span>{thresholds.top}%+ (Outstanding)</span>
                   </div>
                 </div>
 

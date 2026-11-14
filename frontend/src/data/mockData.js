@@ -34,10 +34,4 @@ export const DEFAULT_SETTINGS = {
   apiEndpoint: 'http://localhost:5000/api',
 };
 
-export const getRatingTierFromScore = (score) => {
-  const num = Number(score) || 0;
-  if (num >= 90) return 'Outstanding';
-  if (num >= 75) return 'Exceeding';
-  if (num >= 60) return 'Meets Expectations';
-  return 'Needs Improvement';
-};
+// Rating tiers are derived from the thresholds above – see src/utils/ratings.js

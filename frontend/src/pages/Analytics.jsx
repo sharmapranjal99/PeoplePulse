@@ -23,8 +23,17 @@ import {
   Building2,
 } from 'lucide-react';
 import { useEmployees } from '../context/EmployeeContext';
-import { DEPARTMENTS, DEPARTMENT_COLORS, getRatingTierFromScore } from '../data/mockData';
+import { DEPARTMENTS, DEPARTMENT_COLORS } from '../data/mockData';
+import { getRatingTier, getRatingBands, countByRatingTier, RATING_TIERS } from '../utils/ratings';
 import Badge from '../components/common/Badge';
+
+// Existing tier colours of the score distribution chart
+const TIER_CHART_COLORS = {
+  [RATING_TIERS.OUTSTANDING]: '#8b5cf6',
+  [RATING_TIERS.EXCEEDING]: '#2563eb',
+  [RATING_TIERS.MEETS]: '#10b981',
+  [RATING_TIERS.NEEDS_IMPROVEMENT]: '#f43f5e',
+};
 
 const CustomBarTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -54,7 +63,7 @@ const CustomBarTooltip = ({ active, payload, label }) => {
 };
 
 export default function Analytics() {
-  const { employees, resyncData } = useEmployees();
+  const { employees, resyncData, settings } = useEmployees();
   const [selectedDept, setSelectedDept] = useState('All');
 
   // Filtered employee pool
@@ -89,30 +98,16 @@ export default function Analytics() {
     }).sort((a, b) => b.headCount - a.headCount);
   }, [employees]);
 
-  // 2. Performance Score Tier Distribution
+  // 2. Performance Score Tier Distribution (same rating rules as badges, filters and KPIs)
   const scoreDistribution = useMemo(() => {
     if (filteredEmployees.length === 0) return [];
-
-    let outstanding = 0; // >= 90
-    let exceeding = 0;   // 75 - 89
-    let meets = 0;       // 60 - 74
-    let needs = 0;       // < 60
-
-    filteredEmployees.forEach((emp) => {
-      const s = Number(emp.performanceScore) || 0;
-      if (s >= 90) outstanding++;
-      else if (s >= 75) exceeding++;
-      else if (s >= 60) meets++;
-      else needs++;
-    });
-
-    return [
-      { range: '90-100% (Outstanding)', count: outstanding, fill: '#8b5cf6' },
-      { range: '75-89% (Exceeding)', count: exceeding, fill: '#2563eb' },
-      { range: '60-74% (Meets Standards)', count: meets, fill: '#10b981' },
-      { range: '<60% (Needs Improvement)', count: needs, fill: '#f43f5e' },
-    ];
-  }, [filteredEmployees]);
+    const counts = countByRatingTier(filteredEmployees, settings);
+    return getRatingBands(settings).map((band) => ({
+      range: `${band.shortRangeLabel} (${band.tier})`,
+      count: counts[band.tier],
+      fill: TIER_CHART_COLORS[band.tier],
+    }));
+  }, [filteredEmployees, settings]);
 
   // 3. Employee Experience Distribution
   const experienceDistribution = useMemo(() => {
@@ -482,8 +477,8 @@ export default function Analytics() {
                         </div>
                       </td>
                       <td className="py-3.5 px-6">
-                        <Badge variant={emp.ratingTier || getRatingTierFromScore(emp.performanceScore)} size="sm">
-                          {emp.ratingTier || getRatingTierFromScore(emp.performanceScore)}
+                        <Badge variant={getRatingTier(emp.performanceScore, settings)} size="sm">
+                          {getRatingTier(emp.performanceScore, settings)}
                         </Badge>
                       </td>
                       <td className="py-3.5 px-6 text-xs text-slate-600">

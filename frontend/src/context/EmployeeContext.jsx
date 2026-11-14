@@ -1,7 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './AuthContext';
-import { DEFAULT_SETTINGS, getRatingTierFromScore } from '../data/mockData';
+import { DEFAULT_SETTINGS } from '../data/mockData';
+import { getRatingTier, isTopPerformer, needsImprovement, resolveThresholds } from '../utils/ratings';
 import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../utils/evaluations';
 import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
 
@@ -195,7 +196,7 @@ export function EmployeeProvider({ children }) {
     const scoreNum = newEvalRecord.score;
     const evalPeriod = newEvalRecord.period;
     const evaluatorName = newEvalRecord.evaluator;
-    const ratingTier = newEvalRecord.ratingTier;
+    const ratingTier = getRatingTier(scoreNum, settings);
 
     setEmployees((prev) =>
       prev.map((emp) => {
@@ -216,7 +217,7 @@ export function EmployeeProvider({ children }) {
     );
 
     showToast(`Evaluation for ${empName} recorded (${scoreNum}% - ${ratingTier}).`, 'success');
-  }, [logActivity, showToast, user]);
+  }, [logActivity, showToast, user, settings]);
 
   // Update general employee fields
   const updateEmployee = useCallback((id, updatedFields) => {
@@ -332,7 +333,7 @@ export function EmployeeProvider({ children }) {
       `"${(emp.role || '').replace(/"/g, '""')}"`,
       `"${(emp.department || '').replace(/"/g, '""')}"`,
       emp.performanceScore,
-      `"${emp.ratingTier || getRatingTierFromScore(emp.performanceScore)}"`,
+      `"${getRatingTier(emp.performanceScore, settings)}"`,
       `"${emp.experience || '0 yrs'}"`,
       emp.status,
       `"${(emp.location || 'HQ').replace(/"/g, '""')}"`,
@@ -350,23 +351,26 @@ export function EmployeeProvider({ children }) {
     document.body.removeChild(link);
 
     showToast(`Exported ${employees.length} employee records to CSV.`, 'success');
-  }, [employees, showToast, user]);
+  }, [employees, showToast, user, settings]);
 
-  // Real-time computed KPIs derived strictly from actual employees
+  // Real-time computed KPIs derived strictly from actual employees.
+  // Top performer / needs improvement use the same rating rules as every badge,
+  // filter and chart (utils/ratings.js).
   const kpis = useMemo(() => {
     const total = employees.length;
+    const thresholds = resolveThresholds(settings);
     if (total === 0) {
       return {
         totalEmployees: { value: 0, change: '0%', isPositive: true, subtext: 'No active workforce', target: '0 Registered' },
         avgPerformanceScore: { value: '0%', rawScore: 0, change: '0%', isPositive: true, subtext: 'Awaiting reviews', target: 'Target: 85%' },
-        topPerformers: { value: 0, change: '0%', isPositive: true, subtext: `Scoring >= ${settings.topPerformerThreshold}%`, target: '0% of workforce' },
-        needsImprovement: { value: 0, change: '0%', isPositive: true, subtext: `Scoring < ${settings.improvementThreshold}%`, target: '0 underperforming' },
+        topPerformers: { value: 0, change: '0%', isPositive: true, subtext: `Scoring >= ${thresholds.top}%`, target: '0% of workforce' },
+        needsImprovement: { value: 0, change: '0%', isPositive: true, subtext: `Scoring < ${thresholds.improvement}%`, target: '0 underperforming' },
       };
     }
 
     const avg = (employees.reduce((acc, curr) => acc + (Number(curr.performanceScore) || 0), 0) / total).toFixed(1);
-    const topCount = employees.filter((e) => (Number(e.performanceScore) || 0) >= settings.topPerformerThreshold).length;
-    const lowCount = employees.filter((e) => (Number(e.performanceScore) || 0) < settings.improvementThreshold).length;
+    const topCount = employees.filter((e) => isTopPerformer(e.performanceScore, settings)).length;
+    const lowCount = employees.filter((e) => needsImprovement(e.performanceScore, settings)).length;
     const topPct = ((topCount / total) * 100).toFixed(0);
 
     return {
@@ -380,8 +384,8 @@ export function EmployeeProvider({ children }) {
       avgPerformanceScore: {
         value: `${avg}%`,
         rawScore: Number(avg),
-        change: Number(avg) >= 80 ? 'Optimal' : 'Needs Focus',
-        isPositive: Number(avg) >= 70,
+        change: getRatingTier(Number(avg), settings),
+        isPositive: !needsImprovement(Number(avg), settings),
         subtext: 'Calculated company average',
         target: 'Target: 85.0%',
       },
@@ -389,18 +393,18 @@ export function EmployeeProvider({ children }) {
         value: topCount,
         change: `${topPct}%`,
         isPositive: true,
-        subtext: `Scoring >= ${settings.topPerformerThreshold}%`,
+        subtext: `Scoring >= ${thresholds.top}%`,
         target: `${topPct}% of total`,
       },
       needsImprovement: {
         value: lowCount,
         change: lowCount === 0 ? 'Clear' : `${lowCount} Staff`,
         isPositive: lowCount === 0,
-        subtext: `Scoring < ${settings.improvementThreshold}%`,
+        subtext: `Scoring < ${thresholds.improvement}%`,
         target: lowCount === 0 ? 'Zero alerts' : 'Requires review',
       },
     };
-  }, [employees, settings.topPerformerThreshold, settings.improvementThreshold]);
+  }, [employees, settings]);
 
   return (
     <EmployeeContext.Provider

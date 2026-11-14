@@ -28,12 +28,26 @@ import Badge from '../components/common/Badge';
 import EditEmployeeModal from '../components/employees/EditEmployeeModal';
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
-import { DEPARTMENTS, EVALUATION_PERIODS, getRatingTierFromScore } from '../data/mockData';
+import { DEPARTMENTS, EVALUATION_PERIODS } from '../data/mockData';
 import { getTodayISO, getLatestValidEvaluation } from '../utils/evaluations';
+import { getRatingTier, getRatingBands, RATING_TIERS, RATING_BAR_CLASSES } from '../utils/ratings';
+
+// Performance score filter option -> rating tier (same rules as badges and KPIs)
+const SCORE_FILTER_TIERS = {
+  top: RATING_TIERS.OUTSTANDING,
+  exceeding: RATING_TIERS.EXCEEDING,
+  meets: RATING_TIERS.MEETS,
+  needs_improvement: RATING_TIERS.NEEDS_IMPROVEMENT,
+};
 
 export default function Employees() {
-  const { employees, deleteEmployee, updateEmployee, recordEvaluation, showToast } = useEmployees();
+  const { employees, deleteEmployee, updateEmployee, recordEvaluation, showToast, settings } = useEmployees();
   const { user } = useAuth();
+  const tierOf = (score) => getRatingTier(score, settings);
+  const ratingBandsByTier = useMemo(
+    () => Object.fromEntries(getRatingBands(settings).map((band) => [band.tier, band])),
+    [settings]
+  );
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
@@ -82,16 +96,13 @@ export default function Employees() {
 
       const matchesDept = selectedDept === 'All' || emp.department === selectedDept;
 
-      const score = Number(emp.performanceScore) || 0;
-      let matchesScore = true;
-      if (selectedScoreRange === 'top') matchesScore = score >= 90;
-      else if (selectedScoreRange === 'exceeding') matchesScore = score >= 75 && score < 90;
-      else if (selectedScoreRange === 'meets') matchesScore = score >= 60 && score < 75;
-      else if (selectedScoreRange === 'needs_improvement') matchesScore = score < 60;
+      const matchesScore =
+        selectedScoreRange === 'All' ||
+        getRatingTier(emp.performanceScore, settings) === SCORE_FILTER_TIERS[selectedScoreRange];
 
       return matchesSearch && matchesDept && matchesScore;
     });
-  }, [employees, searchTerm, selectedDept, selectedScoreRange]);
+  }, [employees, searchTerm, selectedDept, selectedScoreRange, settings]);
 
   const handleDelete = (id, name, e) => {
     if (e) e.stopPropagation();
@@ -222,10 +233,11 @@ export default function Employees() {
             className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 outline-none focus:border-blue-500"
           >
             <option value="All">All Scores</option>
-            <option value="top">Outstanding (≥ 90%)</option>
-            <option value="exceeding">Exceeding (75% - 89%)</option>
-            <option value="meets">Meets Expectations (60% - 74%)</option>
-            <option value="needs_improvement">Needs Improvement (&lt; 60%)</option>
+            {Object.entries(SCORE_FILTER_TIERS).map(([value, tier]) => (
+              <option key={value} value={value}>
+                {tier} ({ratingBandsByTier[tier].rangeLabel})
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -303,13 +315,7 @@ export default function Employees() {
                         <div className="flex items-center gap-3">
                           <div className="w-20 bg-slate-100 rounded-full h-2 overflow-hidden">
                             <div
-                              className={`h-full rounded-full ${
-                                emp.performanceScore >= 90
-                                  ? 'bg-purple-600'
-                                  : emp.performanceScore >= 75
-                                  ? 'bg-blue-600'
-                                  : 'bg-rose-500'
-                              }`}
+                              className={`h-full rounded-full ${RATING_BAR_CLASSES[tierOf(emp.performanceScore)]}`}
                               style={{ width: `${Math.min(100, emp.performanceScore)}%` }}
                             />
                           </div>
@@ -324,8 +330,8 @@ export default function Employees() {
                       </td>
 
                       <td className="py-3.5 px-6">
-                        <Badge variant={emp.ratingTier || getRatingTierFromScore(emp.performanceScore)} size="sm">
-                          {emp.ratingTier || getRatingTierFromScore(emp.performanceScore)}
+                        <Badge variant={tierOf(emp.performanceScore)} size="sm">
+                          {tierOf(emp.performanceScore)}
                         </Badge>
                       </td>
 
@@ -410,8 +416,8 @@ export default function Employees() {
                         </span>
                       </div>
                     </div>
-                    <Badge variant={emp.ratingTier || getRatingTierFromScore(emp.performanceScore)} size="sm">
-                      {emp.ratingTier || getRatingTierFromScore(emp.performanceScore)}
+                    <Badge variant={tierOf(emp.performanceScore)} size="sm">
+                      {tierOf(emp.performanceScore)}
                     </Badge>
                   </div>
 
@@ -522,8 +528,8 @@ export default function Employees() {
                   <h3 className="text-lg font-bold text-slate-900 truncate">
                     {activeEmployeeModal.name}
                   </h3>
-                  <Badge variant={getRatingTierFromScore(activeEmployeeModal.performanceScore)} size="sm">
-                    {getRatingTierFromScore(activeEmployeeModal.performanceScore)}
+                  <Badge variant={tierOf(activeEmployeeModal.performanceScore)} size="sm">
+                    {tierOf(activeEmployeeModal.performanceScore)}
                   </Badge>
                 </div>
                 <p className="text-xs text-slate-500 font-medium">
@@ -653,7 +659,7 @@ export default function Employees() {
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="font-semibold text-slate-700">
-                          Assigned Score: <strong className="text-purple-700 font-bold">{newEvalScore}%</strong> ({getRatingTierFromScore(newEvalScore)})
+                          Assigned Score: <strong className="text-purple-700 font-bold">{newEvalScore}%</strong> ({tierOf(newEvalScore)})
                         </span>
                       </div>
                       <input
@@ -744,8 +750,8 @@ export default function Employees() {
                               <span className="font-bold text-slate-900 text-sm">
                                 {ev.score}%
                               </span>
-                              <Badge variant={ev.ratingTier || getRatingTierFromScore(ev.score)} size="sm">
-                                {ev.ratingTier || getRatingTierFromScore(ev.score)}
+                              <Badge variant={tierOf(ev.score)} size="sm">
+                                {tierOf(ev.score)}
                               </Badge>
                               {variance !== null && (
                                 <span className={`inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${

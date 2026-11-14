@@ -16,7 +16,7 @@
 // These are pure functions (no React, no storage) so they can be unit tested
 // and reused by the future Express backend.
 
-import { EVALUATION_PERIODS, getRatingTierFromScore } from '../data/mockData.js';
+import { EVALUATION_PERIODS } from '../data/mockData.js';
 import { createEvaluationId } from './ids.js';
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -97,19 +97,19 @@ export function getLatestValidEvaluation(evaluations, today = getTodayISO()) {
 }
 
 // Returns a copy of the employee with evaluations sorted newest-first and
-// performanceScore / ratingTier derived from the latest valid appraisal.
+// performanceScore derived from the latest valid appraisal.
 // If no valid appraisal exists (legacy data only), the stored score is kept.
+// The rating tier is NOT stored: it depends on the configurable thresholds and is
+// computed at display time (utils/ratings.js). A stale stored ratingTier written
+// by earlier versions is dropped here.
 export function withDerivedScore(employee, today = getTodayISO()) {
   if (!employee || typeof employee !== 'object') return employee;
   const evaluations = sortEvaluationsNewestFirst(employee.evaluations);
   const latest = getLatestValidEvaluation(evaluations, today);
   const performanceScore = latest ? latest.score : Number(employee.performanceScore) || 0;
-  return {
-    ...employee,
-    evaluations,
-    performanceScore,
-    ratingTier: getRatingTierFromScore(performanceScore),
-  };
+  const derived = { ...employee, evaluations, performanceScore };
+  delete derived.ratingTier;
+  return derived;
 }
 
 // Builds and validates a new appraisal. Throws an Error with a user-facing
@@ -128,7 +128,6 @@ export function createEvaluation(
   const evaluation = {
     id: createEvaluationId(now),
     score: numericScore,
-    ratingTier: getRatingTierFromScore(numericScore),
     period: evaluationPeriod,
     date: date || today,
     evaluator: evaluator || 'HR Administrator',

@@ -3,9 +3,10 @@ import { ArrowUpRight, Award, Star, UserPlus } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import Badge from '../common/Badge';
 import { useEmployees } from '../../context/EmployeeContext';
+import { getRatingTier, RATING_BAR_CLASSES } from '../../utils/ratings';
 
 export default function TopPerformersTable() {
-  const { employees } = useEmployees();
+  const { employees, settings } = useEmployees();
 
   // Sort descending by performanceScore and take top 5
   const topEmployees = [...employees]
@@ -116,13 +117,7 @@ export default function TopPerformersTable() {
                       <div className="flex items-center gap-3">
                         <div className="w-24 bg-slate-100 rounded-full h-2 overflow-hidden">
                           <div
-                            className={`h-full rounded-full ${
-                              emp.performanceScore >= 90
-                                ? 'bg-purple-600'
-                                : emp.performanceScore >= 75
-                                ? 'bg-blue-600'
-                                : 'bg-rose-500'
-                            }`}
+                            className={`h-full rounded-full ${RATING_BAR_CLASSES[getRatingTier(emp.performanceScore, settings)]}`}
                             style={{ width: `${Math.min(100, emp.performanceScore)}%` }}
                           />
                         </div>
@@ -139,8 +134,8 @@ export default function TopPerformersTable() {
 
                     {/* Status */}
                     <td className="py-3.5 px-6">
-                      <Badge variant={emp.ratingTier || emp.status} size="sm">
-                        {emp.ratingTier || emp.status}
+                      <Badge variant={getRatingTier(emp.performanceScore, settings)} size="sm">
+                        {getRatingTier(emp.performanceScore, settings)}
                       </Badge>
                     </td>
                   </tr>

@@ -16,11 +16,12 @@ import Avatar from '../components/common/Avatar';
 import Badge from '../components/common/Badge';
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
-import { getRatingTierFromScore } from '../data/mockData';
+import { getRatingTier, isTopPerformer, needsImprovement, resolveThresholds } from '../utils/ratings';
 
 export default function Recommendations() {
   const { employees, settings, resyncData, showToast } = useEmployees();
   const { user } = useAuth();
+  const thresholds = resolveThresholds(settings);
 
   const [activeTab, setActiveTab] = useState('promotion'); // 'promotion' | 'ranking' | 'training' | 'feedback' | 'payload'
   const [selectedEmpForFeedback, setSelectedEmpForFeedback] = useState(employees[0]?.id || '');
@@ -28,11 +29,10 @@ export default function Recommendations() {
   // 1. Mandatory ESE Feature: Promotion Recommendations (Deterministic heuristics based on actual data)
   const promotionCandidates = useMemo(() => {
     return employees.filter((emp) => {
-      const score = Number(emp.performanceScore) || 0;
       const exp = parseFloat(emp.experienceYears !== undefined ? emp.experienceYears : emp.experience) || 0;
-      return score >= settings.topPerformerThreshold && exp >= 1.5;
+      return isTopPerformer(emp.performanceScore, settings) && exp >= 1.5;
     });
-  }, [employees, settings.topPerformerThreshold]);
+  }, [employees, settings]);
 
   // 2. Mandatory ESE Feature: Employee Ranking (Derived from latest evaluation scores)
   const rankedEmployees = useMemo(() => {
@@ -43,8 +43,8 @@ export default function Recommendations() {
 
   // 3. Mandatory ESE Feature: Training Suggestions (Targeted for personnel scoring below benchmark or on PIP)
   const trainingCandidates = useMemo(() => {
-    return employees.filter((emp) => (Number(emp.performanceScore) || 0) < settings.improvementThreshold);
-  }, [employees, settings.improvementThreshold]);
+    return employees.filter((emp) => needsImprovement(emp.performanceScore, settings));
+  }, [employees, settings]);
 
   // Selected employee for feedback generation demonstration
   const activeFeedbackEmp = useMemo(() => {
@@ -181,7 +181,7 @@ export default function Recommendations() {
                     Promotion Readiness Candidates ({promotionCandidates.length})
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Deterministic criteria: Performance Score &ge; {settings.topPerformerThreshold}% with &ge; 1.5 years experience
+                    Deterministic criteria: Performance Score &ge; {thresholds.top}% with &ge; 1.5 years experience
                   </p>
                 </div>
                 <span className="text-xs font-semibold text-purple-700 bg-purple-50 px-3 py-1 rounded-full border border-purple-200">
@@ -195,7 +195,7 @@ export default function Recommendations() {
                     No Personnel Currently Meet Promotion Criteria
                   </p>
                   <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                    Employees scoring &ge; {settings.topPerformerThreshold}% with at least 1.5 years of industry experience will automatically be flagged here.
+                    Employees scoring &ge; {thresholds.top}% with at least 1.5 years of industry experience will automatically be flagged here.
                   </p>
                 </div>
               ) : (
@@ -264,8 +264,8 @@ export default function Recommendations() {
                         <td className="py-3.5 px-6 text-xs text-slate-600">{emp.department}</td>
                         <td className="py-3.5 px-6 font-bold text-blue-600 text-xs">{emp.performanceScore}%</td>
                         <td className="py-3.5 px-6">
-                          <Badge variant={emp.ratingTier || getRatingTierFromScore(emp.performanceScore)} size="sm">
-                            {emp.ratingTier || getRatingTierFromScore(emp.performanceScore)}
+                          <Badge variant={getRatingTier(emp.performanceScore, settings)} size="sm">
+                            {getRatingTier(emp.performanceScore, settings)}
                           </Badge>
                         </td>
                         <td className="py-3.5 px-6 text-xs text-slate-600">{emp.experience || '0 yrs'}</td>
@@ -292,7 +292,7 @@ export default function Recommendations() {
                     Targeted Training & PIP Suggestions ({trainingCandidates.length})
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Identifies personnel scoring below {settings.improvementThreshold}% benchmark threshold
+                    Identifies personnel scoring below {thresholds.improvement}% benchmark threshold
                   </p>
                 </div>
                 <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
@@ -306,7 +306,7 @@ export default function Recommendations() {
                     No Underperforming Personnel Detected
                   </p>
                   <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                    All currently registered employees meet or exceed the {settings.improvementThreshold}% performance benchmark.
+                    All currently registered employees meet or exceed the {thresholds.improvement}% performance benchmark.
                   </p>
                 </div>
               ) : (
@@ -378,7 +378,7 @@ export default function Recommendations() {
                         {activeFeedbackEmp?.name}
                       </span>
                       <span className="font-bold text-blue-600">
-                        {activeFeedbackEmp?.performanceScore}% ({getRatingTierFromScore(activeFeedbackEmp?.performanceScore)})
+                        {activeFeedbackEmp?.performanceScore}% ({getRatingTier(activeFeedbackEmp?.performanceScore, settings)})
                       </span>
                     </div>
                     <p className="text-slate-600">
@@ -425,8 +425,8 @@ export default function Recommendations() {
                     timestamp: new Date().toISOString(),
                     totalRecords: employees.length,
                     thresholds: {
-                      topPerformer: settings.topPerformerThreshold,
-                      needsImprovement: settings.improvementThreshold,
+                      topPerformer: thresholds.top,
+                      needsImprovement: thresholds.improvement,
                     },
                     employees: employees.map((e) => ({
                       id: e.id,

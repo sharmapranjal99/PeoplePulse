@@ -12,6 +12,7 @@ import {
   createEvaluation,
   addEvaluationToEmployee,
 } from './evaluations.js';
+import { getRatingTier } from './ratings.js';
 
 const TODAY = '2026-11-15';
 let clock = Date.parse('2026-11-15T09:00:00.000Z');
@@ -28,7 +29,8 @@ describe('older appraisal entered AFTER a newer one', () => {
     emp = addEvaluationToEmployee(emp, enter({ score: 55, date: '2026-03-31', period: 'Quarterly' }), TODAY);
 
     assert.equal(emp.performanceScore, 82);
-    assert.equal(emp.ratingTier, 'Exceeding');
+    assert.equal(getRatingTier(emp.performanceScore), 'Exceeding');
+    assert.equal('ratingTier' in emp, false); // tier is computed, never stored
     assert.deepEqual(emp.evaluations.map((e) => e.date), ['2026-09-30', '2026-03-31']);
   });
 });
@@ -39,7 +41,7 @@ describe('newer appraisal entered AFTER an older one', () => {
     emp = addEvaluationToEmployee(emp, enter({ score: 91, date: '2026-06-30' }), TODAY);
 
     assert.equal(emp.performanceScore, 91);
-    assert.equal(emp.ratingTier, 'Outstanding');
+    assert.equal(getRatingTier(emp.performanceScore), 'Outstanding');
     assert.equal(emp.evaluations[0].date, '2026-06-30');
   });
 });
