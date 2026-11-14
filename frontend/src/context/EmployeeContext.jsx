@@ -8,6 +8,13 @@ import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
 
 const EmployeeContext = createContext(null);
 
+// Looks up an employee by ID from the current state snapshot, before any state update
+const findEmployeeOrThrow = (employees, id) => {
+  const employee = employees.find((emp) => emp.id === id);
+  if (!employee) throw new Error('Employee record not found. It may have been deleted.');
+  return employee;
+};
+
 // Parse stored employees, repair only missing/duplicate IDs (unique IDs are kept as-is)
 // and re-derive each current score from its appraisal history
 const loadEmployees = (stored) => {
@@ -185,7 +192,8 @@ export function EmployeeProvider({ children }) {
   // current score is re-derived from the latest valid appraisal by evaluation date.
   // Throws (without changing state) if the appraisal is invalid or future-dated.
   const recordEvaluation = useCallback((employeeId, evaluationData) => {
-    let empName = 'Employee';
+    // Resolve the employee BEFORE any state change; nothing is saved/logged if missing
+    const empName = findEmployeeOrThrow(employees, employeeId).name;
     const newEvalRecord = createEvaluation({
       score: evaluationData.score,
       period: evaluationData.period,
@@ -198,14 +206,9 @@ export function EmployeeProvider({ children }) {
     const evaluatorName = newEvalRecord.evaluator;
     const ratingTier = getRatingTier(scoreNum, settings);
 
+    // Pure updater: no outside variables are written here
     setEmployees((prev) =>
-      prev.map((emp) => {
-        if (emp.id === employeeId) {
-          empName = emp.name;
-          return addEvaluationToEmployee(emp, newEvalRecord);
-        }
-        return emp;
-      })
+      prev.map((emp) => (emp.id === employeeId ? addEvaluationToEmployee(emp, newEvalRecord) : emp))
     );
 
     logActivity(
@@ -217,11 +220,13 @@ export function EmployeeProvider({ children }) {
     );
 
     showToast(`Evaluation for ${empName} recorded (${scoreNum}% - ${ratingTier}).`, 'success');
-  }, [logActivity, showToast, user, settings]);
+  }, [employees, logActivity, showToast, user, settings]);
 
   // Update general employee fields
   const updateEmployee = useCallback((id, updatedFields) => {
-    let empName = 'Employee';
+    // Resolve the employee BEFORE any state change; nothing is saved/logged if missing
+    const existing = findEmployeeOrThrow(employees, id);
+    const empName = updatedFields.name || existing.name;
 
     // Verify duplicate email check if email is being changed
     if (updatedFields.email) {
@@ -234,11 +239,10 @@ export function EmployeeProvider({ children }) {
       }
     }
 
+    // Pure updater: no outside variables are written here
     setEmployees((prev) =>
       prev.map((emp) => {
         if (emp.id === id) {
-          empName = updatedFields.name || emp.name;
-
           // The performance score and its history can only change through recordEvaluation
           const profileFields = { ...updatedFields };
           delete profileFields.performanceScore;
