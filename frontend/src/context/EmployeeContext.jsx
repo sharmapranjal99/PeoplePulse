@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../data/mockData';
 import { getRatingTier, isTopPerformer, needsImprovement, resolveThresholds } from '../utils/ratings';
 import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../utils/evaluations';
 import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
+import { loadActivities, prependActivity } from '../utils/activities';
 
 const EmployeeContext = createContext(null);
 
@@ -57,11 +58,10 @@ export function EmployeeProvider({ children }) {
     }
   });
 
-  // Load isolated activities
+  // Load isolated activities (legacy timestamps recovered, newest 100 kept)
   const [activities, setActivities] = useState(() => {
     try {
-      const stored = localStorage.getItem(activitiesKey);
-      return stored ? JSON.parse(stored) : [];
+      return loadActivities(localStorage.getItem(activitiesKey));
     } catch {
       return [];
     }
@@ -123,18 +123,20 @@ export function EmployeeProvider({ children }) {
   useEffect(() => clearToastTimer, [clearToastTimer]);
 
   const logActivity = useCallback((title, description, type = 'user_action', badge = 'Update', badgeColor = 'blue') => {
+    // One clock reading for both, so the id-encoded time always matches createdAt
+    const now = new Date();
     const newAct = {
-      id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      id: `act_${now.getTime()}_${Math.random().toString(36).substring(2, 6)}`,
       type,
       title,
       description,
-      timestamp: 'Just now',
+      createdAt: now.toISOString(),
       badge,
       badgeColor,
       user: user?.name || 'HR Admin',
       organization: user?.organization || 'Organization',
     };
-    setActivities((prev) => [newAct, ...prev]);
+    setActivities((prev) => prependActivity(prev, newAct));
   }, [user]);
 
   // Add Employee with duplicate email check and evaluation history initialization

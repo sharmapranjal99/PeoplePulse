@@ -2,9 +2,12 @@ import { Activity, Sparkles, CheckCircle2, UserPlus, AlertCircle, Clock, Trash2,
 import Badge from '../common/Badge';
 import Avatar from '../common/Avatar';
 import { useEmployees } from '../../context/EmployeeContext';
+import useNow from '../../hooks/useNow';
+import ActivityTime from '../common/ActivityTime';
 
 export default function RecentActivityFeed() {
   const { activities } = useEmployees();
+  const now = useNow();
 
   const getEventIcon = (type) => {
     switch (type) {
@@ -109,7 +112,7 @@ export default function RecentActivityFeed() {
                         {act.user}
                       </span>
                     </div>
-                    <span>{act.timestamp}</span>
+                    <ActivityTime activity={act} now={now} />
                   </div>
                 </div>
               </div>

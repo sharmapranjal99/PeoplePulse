@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { Bell, Check, Sparkles, UserPlus, Trash2, CheckCircle2 } from 'lucide-react';
 import { useEmployees } from '../../context/EmployeeContext';
+import useNow from '../../hooks/useNow';
+import ActivityTime from '../common/ActivityTime';
 
 export default function NotificationDropdown() {
   const { activities } = useEmployees();
+  const now = useNow();
   const [isOpen, setIsOpen] = useState(false);
   const [readIds, setReadIds] = useState([]);
   const dropdownRef = useRef(null);
@@ -99,9 +102,11 @@ export default function NotificationDropdown() {
                       <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
                         {item.description}
                       </p>
-                      <span className="text-[10px] text-slate-400 mt-1 block">
-                        {item.timestamp}
-                      </span>
+                      <ActivityTime
+                        activity={item}
+                        now={now}
+                        className="text-[10px] text-slate-400 mt-1 block"
+                      />
                     </div>
                     {isUnread && (
                       <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0 mt-1.5" />
