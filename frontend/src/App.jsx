@@ -16,8 +16,10 @@ import NotFound from './pages/NotFound';
 function AppContent() {
   const { user } = useAuth();
 
+  // Keyed by the permanent account id (not the editable email), so changing the
+  // admin email in Settings does not remount the provider and lose pending updates.
   return (
-    <EmployeeProvider key={user?.email || 'guest'}>
+    <EmployeeProvider key={user?.id || user?.email || 'guest'}>
       <Routes>
         {/* Public Authentication Routes */}
         <Route path="/login" element={<Login />} />

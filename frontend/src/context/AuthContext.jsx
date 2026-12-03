@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect } from 'react';
+import { validateProfileUpdate, isSameAccount } from '../utils/profile';
 
 const AuthContext = createContext(null);
 
@@ -132,16 +133,22 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('peoplepulse_session');
   };
 
+  // Validates BEFORE any change (throws on invalid input, leaving session and
+  // accounts untouched). Account id and orgId are never changed. Returns the list
+  // of changed fields; nothing is written when nothing changed.
   const updateUserProfile = (fields) => {
-    if (!user) return;
-    const updated = { ...user, ...fields };
+    const { updates, changedFields } = validateProfileUpdate(user, fields, accounts);
+    if (changedFields.length === 0) return [];
+
+    const updated = { ...user, ...updates };
     setUser(updated);
     localStorage.setItem('peoplepulse_session', JSON.stringify(updated));
 
     // Update in registered accounts array too
     setAccounts((prev) =>
-      prev.map((acc) => (acc.id === user.id ? { ...acc, ...fields } : acc))
+      prev.map((acc) => (isSameAccount(acc, user) ? { ...acc, ...updates } : acc))
     );
+    return changedFields;
   };
 
   return (

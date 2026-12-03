@@ -43,12 +43,18 @@ export default function Settings() {
   const handleSave = (e) => {
     if (e) e.preventDefault();
 
-    // 1. Update user profile in AuthContext
-    updateUserProfile({
-      name: formSettings.adminName.trim(),
-      email: formSettings.adminEmail.trim().toLowerCase(),
-      organization: formSettings.organizationName.trim(),
-    });
+    // 1. Update user profile in AuthContext. It validates first and throws on invalid
+    //    input; then NOTHING is saved (profile or settings) and the error is shown.
+    try {
+      updateUserProfile({
+        name: formSettings.adminName,
+        email: formSettings.adminEmail,
+        organization: formSettings.organizationName,
+      });
+    } catch (err) {
+      showToast(err.message || 'Unable to save the administrator profile.', 'error');
+      return;
+    }
 
     // 2. Update platform thresholds in EmployeeContext
     updateSettings({
