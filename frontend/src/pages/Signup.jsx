@@ -23,7 +23,7 @@ export default function Signup() {
     if (error) setError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -43,8 +43,8 @@ export default function Signup() {
       setError('Organization Name is required.');
       return;
     }
-    if (!formData.password || formData.password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (!formData.password || formData.password.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
     if (formData.password !== formData.confirmPassword) {
@@ -54,7 +54,7 @@ export default function Signup() {
 
     setLoading(true);
     try {
-      signup({
+      await signup({
         name: formData.name,
         email: formData.email,
         organization: formData.organization,
@@ -162,7 +162,7 @@ export default function Signup() {
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 8 characters"
                   className="w-full pl-10 pr-4 py-2 bg-slate-900/80 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
                 />
               </div>

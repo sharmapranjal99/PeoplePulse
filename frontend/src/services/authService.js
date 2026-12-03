@@ -1,36 +1,32 @@
 import api from './api';
 
+// Session lives in an HttpOnly cookie managed by the server.
 export const authService = {
-  // Register organization account
+  // Register organization workspace + HR/Admin account
   async register(registrationData) {
-    const response = await api.post('/auth/register', registrationData);
-    if (response.data?.token) {
-      localStorage.setItem('peoplepulse_token', response.data.token);
-    }
-    return response.data;
+    const { data } = await api.post('/auth/register', registrationData);
+    return data.user;
   },
 
-  // Login
   async login(credentials) {
-    const response = await api.post('/auth/login', credentials);
-    if (response.data?.token) {
-      localStorage.setItem('peoplepulse_token', response.data.token);
-    }
-    return response.data;
+    const { data } = await api.post('/auth/login', credentials);
+    return data.user;
   },
 
-  // Get current user profile
+  // Session restoration: returns the user, or null when not signed in
   async getCurrentUser() {
-    const response = await api.get('/auth/me');
-    return response.data;
+    try {
+      const { data } = await api.get('/auth/me');
+      return data.user;
+    } catch (err) {
+      if (err.status === 401) return null;
+      throw err;
+    }
   },
 
-  // Logout
-  logout() {
-    localStorage.removeItem('peoplepulse_token');
-    localStorage.removeItem('peoplepulse_session');
+  async logout() {
+    await api.post('/auth/logout');
   },
 };
 
 export default authService;
-

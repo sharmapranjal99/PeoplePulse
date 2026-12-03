@@ -101,11 +101,12 @@ export const employeeController = {
         created = await Employee.create({
           organization: req.auth.organizationId,
           employeeId: createEmployeeId(),
-          role: 'Staff Specialist',
           status: 'Active',
-          location: 'HQ Office',
-          manager: user.name ? `${user.name} (Direct)` : 'Not Assigned',
           ...profile,
+          // Same defaults as the original UI when optional fields are left blank
+          role: profile.role || 'Staff Specialist',
+          location: profile.location || 'HQ Office',
+          manager: profile.manager || (user.name ? `${user.name} (Direct)` : 'Not Assigned'),
           joinDate: initial.date,
           evaluations: base.evaluations,
           performanceScore: base.performanceScore,

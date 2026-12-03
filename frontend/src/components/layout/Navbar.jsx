@@ -52,9 +52,9 @@ export default function Navbar({ onMenuClick }) {
       ).slice(0, 4)
     : [];
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     setIsProfileOpen(false);
-    logout();
+    await logout(); // server revokes the session; UI is signed out even if offline
     showToast('Signed out successfully.', 'info');
     navigate('/login');
   };

@@ -1,46 +1,45 @@
 import api from './api';
 
+// Employee + appraisal endpoints. All data is scoped to the signed-in
+// organization by the server; responses use the existing frontend shapes.
 export const employeeService = {
-  // Fetch all employees from Express backend if connected
   async getAllEmployees() {
-    const response = await api.get('/employees');
-    return response.data;
+    const { data } = await api.get('/employees');
+    return data.employees;
   },
 
-  // Fetch employee by ID
   async getEmployeeById(id) {
-    const response = await api.get(`/employees/${id}`);
-    return response.data;
+    const { data } = await api.get(`/employees/${encodeURIComponent(id)}`);
+    return data.employee;
   },
 
-  // Add new employee
+  // Returns { employee, activity }
   async createEmployee(employeeData) {
-    const response = await api.post('/employees', employeeData);
-    return response.data;
+    const { data } = await api.post('/employees', employeeData);
+    return data;
   },
 
-  // Update employee
+  // Returns { employee, activity }
   async updateEmployee(id, updateData) {
-    const response = await api.put(`/employees/${id}`, updateData);
-    return response.data;
+    const { data } = await api.put(`/employees/${encodeURIComponent(id)}`, updateData);
+    return data;
   },
 
-  // Delete employee
+  // Returns { activity }
   async deleteEmployee(id) {
-    const response = await api.delete(`/employees/${id}`);
-    return response.data;
+    const { data } = await api.delete(`/employees/${encodeURIComponent(id)}`);
+    return data;
   },
 
-  // Record a new performance evaluation for an employee
+  // Returns { employee, activity }
   async recordEvaluation(employeeId, evaluationData) {
-    const response = await api.post(`/employees/${employeeId}/evaluations`, evaluationData);
-    return response.data;
+    const { data } = await api.post(`/employees/${encodeURIComponent(employeeId)}/evaluations`, evaluationData);
+    return data;
   },
 
-  // Retrieve evaluation history for an employee
   async getEvaluationHistory(employeeId) {
-    const response = await api.get(`/employees/${employeeId}/evaluations`);
-    return response.data;
+    const { data } = await api.get(`/employees/${encodeURIComponent(employeeId)}/evaluations`);
+    return data.evaluations;
   },
 };
 

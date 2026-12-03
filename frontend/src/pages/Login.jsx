@@ -15,7 +15,7 @@ export default function Login() {
 
   const from = location.state?.from?.pathname || '/';
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -26,7 +26,7 @@ export default function Login() {
 
     setLoading(true);
     try {
-      login(email, password);
+      await login(email, password);
       navigate(from, { replace: true });
     } catch (err) {
       setError(err.message || 'Authentication failed. Please verify your credentials.');

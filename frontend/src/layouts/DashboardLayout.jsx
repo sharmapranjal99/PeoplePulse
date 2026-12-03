@@ -7,7 +7,7 @@ import { useEmployees } from '../context/EmployeeContext';
 
 export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { toast, dismissToast } = useEmployees();
+  const { toast, dismissToast, loading, loadError, resyncData } = useEmployees();
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex">
@@ -24,7 +24,24 @@ export default function DashboardLayout() {
 
         {/* Dynamic Route Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-          <Outlet />
+          {loading ? (
+            <div className="py-24 text-center text-xs text-slate-500" role="status" aria-live="polite">
+              Loading your workspace…
+            </div>
+          ) : loadError ? (
+            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-3" role="alert">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={resyncData}
+                className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold hover:bg-rose-100"
+              >
+                Retry
+              </button>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
 
         {/* Footer */}

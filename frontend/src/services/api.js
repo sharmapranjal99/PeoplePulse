@@ -1,44 +1,46 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
 
-// Base Axios instance configured for future Express + MongoDB backend integration.
-// The base URL comes only from build-time config (VITE_API_BASE_URL), never from
-// saved browser settings.
+// Axios instance for the PeoplePulse Express API.
+// - The base URL comes only from build-time config (VITE_API_BASE_URL).
+// - The session is an HttpOnly cookie set by the server (never readable by JS),
+//   so requests are sent withCredentials and no token is stored in localStorage.
+// - X-Requested-With is required by the server's CSRF protection.
 const api = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   },
-  timeout: 10000,
+  timeout: 30000,
 });
 
-// Request interceptor to automatically attach JWT auth token when available
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('peoplepulse_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
+// Fired when an authenticated request is rejected with 401 (session expired or
+// revoked), so the auth context can return the user to the login page.
+export const authEvents = new EventTarget();
+export const SESSION_EXPIRED = 'session-expired';
 
-// Response interceptor for centralized error and authentication response handling
+// Converts any failure into an Error with a user-facing message from the server.
 api.interceptors.response.use(
-  (response) => {
-    return response;
-  },
+  (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // In production, handle token refresh or redirect to login
-      console.warn('Unauthorized request - session may have expired.');
-    }
-    return Promise.reject(error);
+    const status = error.response?.status;
+    const serverMessage = error.response?.data?.error?.message;
+    const message =
+      serverMessage ||
+      (error.code === 'ECONNABORTED'
+        ? 'The server took too long to respond. Please try again.'
+        : !error.response
+          ? 'Unable to reach the PeoplePulse server. Please check that the backend is running and try again.'
+          : 'Something went wrong. Please try again.');
+    const friendly = new Error(message);
+    friendly.status = status;
+    friendly.code = error.response?.data?.error?.code;
+    const url = error.config?.url || '';
+    if (status === 401 && !url.startsWith('/auth/')) authEvents.dispatchEvent(new Event(SESSION_EXPIRED));
+    return Promise.reject(friendly);
   }
 );
 
 export default api;
-

@@ -83,14 +83,14 @@ export default function AddEmployee() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setServerError('');
-    if (!validate()) return;
+    if (!validate() || isSubmitting) return;
 
     setIsSubmitting(true);
     try {
-      addEmployee({
+      await addEmployee({
         name: formData.name,
         email: formData.email,
         role: formData.role || 'Staff Specialist',

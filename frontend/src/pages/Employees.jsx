@@ -112,11 +112,11 @@ export default function Employees() {
     });
   }, [employees, searchTerm, selectedDept, selectedScoreRange, settings]);
 
-  const handleDelete = (id, name, e) => {
+  const handleDelete = async (id, name, e) => {
     if (e) e.stopPropagation();
     if (window.confirm(`Are you sure you want to delete ${name} from your organization's directory?`)) {
-      deleteEmployee(id);
-      if (activeEmployeeId === id) {
+      const deleted = await deleteEmployee(id);
+      if (deleted && activeEmployeeId === id) {
         setActiveEmployeeId(null);
       }
     }
@@ -128,12 +128,12 @@ export default function Employees() {
   };
 
   // Submit new evaluation inside profile modal
-  const handleRecordNewEvaluation = (e) => {
+  const handleRecordNewEvaluation = async (e) => {
     e.preventDefault();
     if (!activeEmployeeModal) return;
 
     try {
-      recordEvaluation(activeEmployeeModal.id, {
+      await recordEvaluation(activeEmployeeModal.id, {
         score: Number(newEvalScore),
         period: newEvalPeriod,
         date: newEvalDate,

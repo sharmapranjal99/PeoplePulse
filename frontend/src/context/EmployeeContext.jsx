@@ -3,124 +3,51 @@ import { createContext, useContext, useState, useEffect, useMemo, useCallback, u
 import { useAuth } from './AuthContext';
 import { DEFAULT_SETTINGS } from '../data/mockData';
 import { getRatingTier, isTopPerformer, needsImprovement, resolveThresholds } from '../utils/ratings';
-import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../utils/evaluations';
-import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
-import { loadActivities, prependActivity, loadReadIds, pruneReadIds } from '../utils/activities';
-import { getPerformanceAlert, describeSettingsChanges } from '../utils/settings';
+import { createEvaluation } from '../utils/evaluations';
+import { prependActivity, pruneReadIds } from '../utils/activities';
+import { getPerformanceAlert } from '../utils/settings';
 import { buildEmployeeCsv, CSV_BOM } from '../utils/csv';
+import { employeeService } from '../services/employeeService';
+import { workspaceService } from '../services/workspaceService';
 
 const EmployeeContext = createContext(null);
 
-// Looks up an employee by ID from the current state snapshot, before any state update
+// Fetches everything the workspace needs from the API (no React state involved)
+async function requestWorkspace() {
+  const [emps, orgSettings, acts, readIds] = await Promise.all([
+    employeeService.getAllEmployees(),
+    workspaceService.getSettings(),
+    workspaceService.getActivities(),
+    workspaceService.getReadState(),
+  ]);
+  return { emps, orgSettings, acts, readIds };
+}
+
+// Looks up an employee by ID from the current state snapshot, before any request
 const findEmployeeOrThrow = (employees, id) => {
   const employee = employees.find((emp) => emp.id === id);
   if (!employee) throw new Error('Employee record not found. It may have been deleted.');
   return employee;
 };
 
-// Parse stored employees, repair only missing/duplicate IDs (unique IDs are kept as-is)
-// and re-derive each current score from its appraisal history
-const loadEmployees = (stored) => {
-  const parsed = stored ? JSON.parse(stored) : [];
-  return Array.isArray(parsed) ? ensureUniqueIds(parsed).map((emp) => withDerivedScore(emp)) : [];
-};
-
+// All workforce data now lives in MongoDB behind the PeoplePulse API (scoped to
+// the signed-in organization by the server). This provider loads it, applies the
+// server's responses to local state, and keeps the existing UI contract:
+// validation errors are thrown with user-facing messages, toasts and in-app
+// performance alerts behave as before, and KPIs/analytics are computed from the
+// database-backed employee list with the same shared rules.
 export function EmployeeProvider({ children }) {
-  const { user } = useAuth();
+  const { user, setSessionUser } = useAuth();
 
-  // Storage namespace isolated strictly by organization
-  const orgStoragePrefix = useMemo(() => {
-    if (!user) return 'peoplepulse_guest';
-    const slug = (user.orgId || user.organization || user.email)
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '_');
-    return `peoplepulse_org_${slug}`;
-  }, [user]);
-
-  const employeesKey = `${orgStoragePrefix}_employees`;
-  const activitiesKey = `${orgStoragePrefix}_activities`;
-  const settingsKey = `${orgStoragePrefix}_settings`;
-
-  // Load isolated employees
-  const [employees, setEmployees] = useState(() => {
-    try {
-      return loadEmployees(localStorage.getItem(employeesKey));
-    } catch {
-      return [];
-    }
-  });
-
-  // Load isolated settings
-  const [settings, setSettings] = useState(() => {
-    try {
-      const stored = localStorage.getItem(settingsKey);
-      return stored ? { ...DEFAULT_SETTINGS, ...JSON.parse(stored) } : DEFAULT_SETTINGS;
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
-
-  // Load isolated activities (legacy timestamps recovered, newest 100 kept)
-  const [activities, setActivities] = useState(() => {
-    try {
-      return loadActivities(localStorage.getItem(activitiesKey));
-    } catch {
-      return [];
-    }
-  });
-
-  // Notification read status (L-1): stored per organization AND per account, and
-  // only for activities that still exist (so never more than MAX_ACTIVITIES ids).
-  const readStateKey = `${orgStoragePrefix}_notifications_read_${String(user?.id || user?.email || 'guest')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '_')}`;
-  const [readActivityIds, setReadActivityIds] = useState(() => {
-    try {
-      return loadReadIds(localStorage.getItem(readStateKey), activities);
-    } catch {
-      return [];
-    }
-  });
-
+  const [employees, setEmployees] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [activities, setActivities] = useState([]);
+  const [readActivityIds, setReadActivityIds] = useState([]);
+  const [loading, setLoading] = useState(Boolean(user));
+  const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useState(null);
 
-  // Sync to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(employeesKey, JSON.stringify(employees));
-    } catch (err) {
-      console.error('Failed to save employees:', err);
-    }
-  }, [employees, employeesKey]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(activitiesKey, JSON.stringify(activities));
-    } catch (err) {
-      console.error('Failed to save activities:', err);
-    }
-  }, [activities, activitiesKey]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(readStateKey, JSON.stringify(pruneReadIds(readActivityIds, activities)));
-    } catch (err) {
-      console.error('Failed to save notification read status:', err);
-    }
-  }, [readActivityIds, activities, readStateKey]);
-
-  const markAllActivitiesRead = useCallback(() => {
-    setReadActivityIds(activities.map((a) => a.id));
-  }, [activities]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(settingsKey, JSON.stringify(settings));
-    } catch (err) {
-      console.error('Failed to save settings:', err);
-    }
-  }, [settings, settingsKey]);
-
+  // ---------------- toasts (unchanged M1 behaviour) ----------------
   // One toast at a time. Only the latest toast's timer is kept, so an older timer
   // can never hide a newer toast early.
   const toastTimerRef = useRef(null);
@@ -149,25 +76,54 @@ export function EmployeeProvider({ children }) {
   // Cancel a pending toast timer when the provider unmounts (e.g. on login/logout)
   useEffect(() => clearToastTimer, [clearToastTimer]);
 
-  const logActivity = useCallback((title, description, type = 'user_action', badge = 'Update', badgeColor = 'blue') => {
-    // One clock reading for both, so the id-encoded time always matches createdAt
-    const now = new Date();
-    const newAct = {
-      id: `act_${now.getTime()}_${Math.random().toString(36).substring(2, 6)}`,
-      type,
-      title,
-      description,
-      createdAt: now.toISOString(),
-      badge,
-      badgeColor,
-      user: user?.name || 'HR Admin',
-      organization: user?.organization || 'Organization',
-    };
-    setActivities((prev) => prependActivity(prev, newAct));
-  }, [user]);
+  // ---------------- loading from the API ----------------
+  const applyWorkspace = useCallback(({ emps, orgSettings, acts, readIds }) => {
+    setEmployees(emps);
+    setSettings({ ...DEFAULT_SETTINGS, ...orgSettings });
+    setActivities(acts);
+    setReadActivityIds(pruneReadIds(readIds, acts));
+    setLoadError('');
+  }, []);
 
-  // Add Employee with duplicate email check and evaluation history initialization
-  const addEmployee = useCallback((newEmpData) => {
+  const fetchWorkspace = useCallback(async () => {
+    applyWorkspace(await requestWorkspace());
+  }, [applyWorkspace]);
+
+  // Initial load. The provider is re-mounted per account (App.jsx key), so data
+  // from a previous account can never appear after logout/login.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return undefined;
+    let active = true;
+    requestWorkspace()
+      .then((data) => { if (active) applyWorkspace(data); })
+      .catch((err) => { if (active) setLoadError(err.message || 'Unable to load workspace data.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [userId, applyWorkspace]);
+
+  const addActivity = useCallback((activity) => {
+    if (activity) setActivities((prev) => prependActivity(prev, activity));
+  }, []);
+
+  const replaceEmployee = useCallback((updated) => {
+    setEmployees((prev) => prev.map((emp) => (emp.id === updated.id ? updated : emp)));
+  }, []);
+
+  // ---------------- notifications ----------------
+  const markAllActivitiesRead = useCallback(async () => {
+    setReadActivityIds(activities.map((a) => a.id)); // immediate UI feedback
+    try {
+      setReadActivityIds(await workspaceService.markAllRead());
+    } catch (err) {
+      showToast(err.message || 'Unable to update notifications.', 'error');
+    }
+  }, [activities, showToast]);
+
+  // ---------------- employees ----------------
+  // Add Employee: instant client-side checks (same rules as the server), then the
+  // server creates the record with a collision-safe ID. Throws on failure.
+  const addEmployee = useCallback(async (newEmpData) => {
     const cleanEmail = (newEmpData.email || '').trim().toLowerCase();
     const cleanName = (newEmpData.name || '').trim();
 
@@ -175,231 +131,138 @@ export function EmployeeProvider({ children }) {
     if (!cleanEmail) throw new Error('Employee Email is required.');
     if (!/\S+@\S+\.\S+/.test(cleanEmail)) throw new Error('Please enter a valid email address.');
     if (!newEmpData.department) throw new Error('Department selection is required.');
-
-    // Duplicate email verification within the same organization
-    const emailExists = employees.some(
-      (e) => (e.email || '').trim().toLowerCase() === cleanEmail
-    );
-    if (emailExists) {
+    if (employees.some((e) => (e.email || '').trim().toLowerCase() === cleanEmail)) {
       throw new Error(`An employee with email "${cleanEmail}" is already registered in this organization.`);
     }
+    // Validates score, period and date exactly like the server (throws a friendly Error)
+    createEvaluation({ score: newEmpData.performanceScore, period: newEmpData.evaluationPeriod, date: newEmpData.evaluationDate });
 
-    const expNum = Math.max(0, Number(newEmpData.experience) || 0);
-
-    const skillsArray = Array.isArray(newEmpData.skills)
-      ? newEmpData.skills
-      : typeof newEmpData.skills === 'string'
-      ? newEmpData.skills.split(',').map((s) => s.trim()).filter(Boolean)
-      : [];
-
-    // Initial evaluation history record (validated: score 0-100, real date, not in the future)
-    const initialEvaluation = createEvaluation({
-      score: newEmpData.performanceScore,
-      period: newEmpData.evaluationPeriod,
-      date: newEmpData.evaluationDate,
-      evaluator: newEmpData.evaluatedBy || user?.name || 'HR Administrator',
-      notes: newEmpData.evaluationNotes || 'Initial baseline performance evaluation assigned by HR/Admin upon onboarding.',
-    });
-    const scoreNum = initialEvaluation.score;
-    const evalPeriod = initialEvaluation.period;
-    const evalDate = initialEvaluation.date;
-
-    // Collision-checked against every existing employee ID in this organization
-    const id = createEmployeeId(employees.map((e) => e.id));
-
-    const newRecord = withDerivedScore({
-      id,
+    const { employee, activity } = await employeeService.createEmployee({
+      ...newEmpData,
       name: cleanName,
       email: cleanEmail,
-      department: newEmpData.department,
-      skills: skillsArray,
-      experience: `${expNum} yrs`,
-      experienceYears: expNum,
-      role: (newEmpData.role || '').trim() || 'Staff Specialist',
-      location: (newEmpData.location || '').trim() || 'HQ Office',
-      manager: (newEmpData.manager || '').trim() || (user?.name ? `${user.name} (Direct)` : 'Not Assigned'),
-      status: newEmpData.status || 'Active',
-      joinDate: evalDate,
-      evaluations: [initialEvaluation],
-      createdAt: new Date().toISOString(),
+      evaluatedBy: newEmpData.evaluatedBy || user?.name || 'HR Administrator',
     });
 
-    setEmployees((prev) => [newRecord, ...prev]);
-
-    logActivity(
-      'Employee Enrolled',
-      `${newRecord.name} was registered into ${newRecord.department} with initial score ${scoreNum}% (${evalPeriod}).`,
-      'registration',
-      'Registration',
-      'blue'
-    );
+    setEmployees((prev) => [employee, ...prev]);
+    addActivity(activity);
 
     // In-app performance alert (Settings › Performance Score Alerts); the save itself succeeded
-    const alert = getPerformanceAlert(null, newRecord, settings);
+    const alert = getPerformanceAlert(null, employee, settings);
     if (alert) {
       showToast(
-        `Employee "${newRecord.name}" successfully enrolled. Performance alert: initial score ${alert.score}% is below the ${alert.threshold}% threshold.`,
+        `Employee "${employee.name}" successfully enrolled. Performance alert: initial score ${alert.score}% is below the ${alert.threshold}% threshold.`,
         'warning'
       );
     } else {
-      showToast(`Employee "${newRecord.name}" successfully enrolled!`, 'success');
+      showToast(`Employee "${employee.name}" successfully enrolled!`, 'success');
     }
-    return newRecord;
-  }, [employees, logActivity, showToast, user, settings]);
+    return employee;
+  }, [employees, settings, user, showToast, addActivity]);
 
-  // Record a New Performance Evaluation for an employee. History is preserved and the
-  // current score is re-derived from the latest valid appraisal by evaluation date.
-  // Throws (without changing state) if the appraisal is invalid or future-dated.
-  const recordEvaluation = useCallback((employeeId, evaluationData) => {
-    // Resolve the employee BEFORE any state change; nothing is saved/logged if missing
+  // Record a new performance evaluation. History is preserved and the current
+  // score is re-derived on the server with the shared H1 rules. Throws on failure.
+  const recordEvaluation = useCallback(async (employeeId, evaluationData) => {
     const existing = findEmployeeOrThrow(employees, employeeId);
-    const empName = existing.name;
-    const newEvalRecord = createEvaluation({
+    const preview = createEvaluation({
       score: evaluationData.score,
       period: evaluationData.period,
       date: evaluationData.date,
       evaluator: evaluationData.evaluator || user?.name || 'HR Administrator',
-      notes: evaluationData.notes || `Performance review recorded with score ${Number(evaluationData.score)}%.`,
+      notes: evaluationData.notes,
     });
-    const scoreNum = newEvalRecord.score;
-    const evalPeriod = newEvalRecord.period;
-    const evaluatorName = newEvalRecord.evaluator;
-    const ratingTier = getRatingTier(scoreNum, settings);
 
-    // Pure updater: no outside variables are written here
-    setEmployees((prev) =>
-      prev.map((emp) => (emp.id === employeeId ? addEvaluationToEmployee(emp, newEvalRecord) : emp))
-    );
+    const { employee, activity } = await employeeService.recordEvaluation(employeeId, {
+      score: preview.score,
+      period: preview.period,
+      date: preview.date,
+      evaluator: preview.evaluator,
+      notes: evaluationData.notes || '',
+    });
 
-    logActivity(
-      'Performance Review Recorded',
-      `New evaluation logged for ${empName}: Score ${scoreNum}% (${evalPeriod}) by ${evaluatorName}.`,
-      'review',
-      'Evaluation',
-      'emerald'
-    );
+    replaceEmployee(employee);
+    addActivity(activity);
 
+    const ratingTier = getRatingTier(preview.score, settings);
     // In-app performance alert, only if this appraisal now determines the current score
-    const alert = getPerformanceAlert(existing, addEvaluationToEmployee(existing, newEvalRecord), settings);
+    const alert = getPerformanceAlert(existing, employee, settings);
     if (alert) {
       showToast(
-        `Evaluation for ${empName} recorded (${scoreNum}% - ${ratingTier}). Performance alert: current score is below the ${alert.threshold}% threshold.`,
+        `Evaluation for ${employee.name} recorded (${preview.score}% - ${ratingTier}). Performance alert: current score is below the ${alert.threshold}% threshold.`,
         'warning'
       );
     } else {
-      showToast(`Evaluation for ${empName} recorded (${scoreNum}% - ${ratingTier}).`, 'success');
+      showToast(`Evaluation for ${employee.name} recorded (${preview.score}% - ${ratingTier}).`, 'success');
     }
-  }, [employees, logActivity, showToast, user, settings]);
+  }, [employees, settings, user, showToast, replaceEmployee, addActivity]);
 
-  // Update general employee fields
-  const updateEmployee = useCallback((id, updatedFields) => {
-    // Resolve the employee BEFORE any state change; nothing is saved/logged if missing
+  // Update general employee fields (score/history can only change via appraisals). Throws on failure.
+  const updateEmployee = useCallback(async (id, updatedFields) => {
     const existing = findEmployeeOrThrow(employees, id);
-    const empName = updatedFields.name || existing.name;
-
-    // Verify duplicate email check if email is being changed
     if (updatedFields.email) {
       const cleanEmail = updatedFields.email.trim().toLowerCase();
-      const duplicate = employees.find(
-        (e) => e.id !== id && (e.email || '').trim().toLowerCase() === cleanEmail
-      );
-      if (duplicate) {
-        throw new Error(`Email "${cleanEmail}" is already taken by another employee (${duplicate.name}).`);
-      }
+      const duplicate = employees.find((e) => e.id !== id && (e.email || '').trim().toLowerCase() === cleanEmail);
+      if (duplicate) throw new Error(`Email "${cleanEmail}" is already taken by another employee (${duplicate.name}).`);
     }
+    const profileFields = { ...updatedFields };
+    delete profileFields.performanceScore;
+    delete profileFields.ratingTier;
+    delete profileFields.evaluations;
 
-    // Pure updater: no outside variables are written here
-    setEmployees((prev) =>
-      prev.map((emp) => {
-        if (emp.id === id) {
-          // The performance score and its history can only change through recordEvaluation
-          const profileFields = { ...updatedFields };
-          delete profileFields.performanceScore;
-          delete profileFields.ratingTier;
-          delete profileFields.evaluations;
+    const { employee, activity } = await employeeService.updateEmployee(existing.id, profileFields);
+    replaceEmployee(employee);
+    addActivity(activity);
+    showToast(`Employee "${employee.name}" updated successfully.`, 'success');
+  }, [employees, showToast, replaceEmployee, addActivity]);
 
-          const expYears = updatedFields.experienceYears !== undefined
-            ? Math.max(0, Number(updatedFields.experienceYears))
-            : updatedFields.experience !== undefined
-            ? Math.max(0, parseFloat(updatedFields.experience) || 0)
-            : emp.experienceYears;
-
-          const skillsArray = Array.isArray(updatedFields.skills)
-            ? updatedFields.skills
-            : typeof updatedFields.skills === 'string'
-            ? updatedFields.skills.split(',').map((s) => s.trim()).filter(Boolean)
-            : emp.skills;
-
-          return withDerivedScore({
-            ...emp,
-            ...profileFields,
-            experience: `${expYears} yrs`,
-            experienceYears: expYears,
-            skills: skillsArray,
-          });
-        }
-        return emp;
-      })
-    );
-
-    logActivity(
-      'Employee Profile Updated',
-      `Profile details and credentials updated for ${empName}.`,
-      'review',
-      'Updated',
-      'emerald'
-    );
-    showToast(`Employee "${empName}" updated successfully.`, 'success');
-  }, [employees, logActivity, showToast]);
-
-  // Delete employee
-  const deleteEmployee = useCallback((id) => {
+  // Delete employee. Returns true on success; failures are shown as an error toast.
+  const deleteEmployee = useCallback(async (id) => {
     const empToDelete = employees.find((e) => e.id === id);
     const empName = empToDelete ? empToDelete.name : id;
-
-    setEmployees((prev) => prev.filter((e) => e.id !== id));
-    logActivity(
-      'Employee Record Removed',
-      `${empName} was deleted from the organization directory.`,
-      'delete',
-      'Deleted',
-      'rose'
-    );
-    showToast(`Employee "${empName}" removed.`, 'info');
-  }, [employees, logActivity, showToast]);
-
-  // Update settings. `profileChanges` are messages for admin profile fields changed in
-  // the same save (Settings page). Logs exactly what changed; when nothing changed,
-  // nothing is written or logged.
-  const updateSettings = useCallback((newSettings, profileChanges = []) => {
-    const settingChanges = describeSettingsChanges(settings, newSettings);
-    const changes = [...profileChanges, ...settingChanges];
-    if (changes.length === 0) {
-      showToast('No changes to save.', 'info');
-      return;
-    }
-    if (settingChanges.length > 0) {
-      setSettings((prev) => ({ ...prev, ...newSettings }));
-    }
-    logActivity(
-      'Settings Updated',
-      `Updated: ${changes.join('; ')}.`,
-      'settings',
-      'Settings',
-      'indigo'
-    );
-    showToast('Platform preferences saved successfully.', 'success');
-  }, [settings, logActivity, showToast]);
-
-  // Re-sync from localStorage
-  const resyncData = useCallback(() => {
     try {
-      setEmployees(loadEmployees(localStorage.getItem(employeesKey)));
-      showToast('Workforce data re-synced from organization storage.', 'info');
-    } catch {
-      showToast('Error syncing data.', 'error');
+      const { activity } = await employeeService.deleteEmployee(id);
+      setEmployees((prev) => prev.filter((e) => e.id !== id));
+      addActivity(activity);
+      showToast(`Employee "${empName}" removed.`, 'info');
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Unable to delete employee.', 'error');
+      return false;
     }
-  }, [employeesKey, showToast]);
+  }, [employees, showToast, addActivity]);
+
+  // ---------------- settings + admin profile ----------------
+  // One server request saves the profile (optional) and the organization settings.
+  // The server validates everything first (an invalid profile saves nothing), logs
+  // exactly what changed, and reports changed:false when nothing changed.
+  // Returns true on success; failures are shown as an error toast.
+  const updateSettings = useCallback(async (newSettings, { profile } = {}) => {
+    try {
+      const result = await workspaceService.saveSettings({ settings: newSettings, ...(profile ? { profile } : {}) });
+      setSettings({ ...DEFAULT_SETTINGS, ...result.settings });
+      setSessionUser(result.user);
+      if (!result.changed) {
+        showToast('No changes to save.', 'info');
+        return true;
+      }
+      addActivity(result.activity);
+      showToast('Platform preferences saved successfully.', 'success');
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Unable to save settings.', 'error');
+      return false;
+    }
+  }, [showToast, addActivity, setSessionUser]);
+
+  // Re-sync from the server
+  const resyncData = useCallback(async () => {
+    try {
+      await fetchWorkspace();
+      showToast('Workforce data re-synced from organization storage.', 'info');
+    } catch (err) {
+      showToast(err.message || 'Error syncing data.', 'error');
+    }
+  }, [fetchWorkspace, showToast]);
 
   // Export real CSV report
   const exportReport = useCallback(() => {
@@ -488,6 +351,8 @@ export function EmployeeProvider({ children }) {
         readActivityIds,
         markAllActivitiesRead,
         kpis,
+        loading,
+        loadError,
         toast,
         showToast,
         dismissToast,
@@ -496,7 +361,6 @@ export function EmployeeProvider({ children }) {
         deleteEmployee,
         recordEvaluation,
         updateSettings,
-        logActivity,
         resyncData,
         exportReport,
       }}

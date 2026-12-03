@@ -52,9 +52,10 @@ frontend/src/
 │       ├── Navbar.jsx       # Top navigation, global search & admin menu
 │       └── NotificationDropdown.jsx # Real-time alerts popover
 ├── context/
-│   └── EmployeeContext.jsx  # Reactive state store for employees, KPIs & toasts
+│   ├── AuthContext.jsx      # Server session (HttpOnly cookie) & session restoration
+│   └── EmployeeContext.jsx  # API-backed state for employees, settings, activities, KPIs & toasts
 ├── data/
-│   └── mockData.js          # Realistic HR telemetry, departments, & AI insights
+│   └── mockData.js          # Shared constants only (departments, periods, default settings) – no fake data
 ├── layouts/
 │   └── DashboardLayout.jsx  # Main application layout wrapper
 ├── pages/
@@ -66,9 +67,12 @@ frontend/src/
 │   ├── Settings.jsx         # Administrative policies & threshold tuning
 │   └── NotFound.jsx         # 404 handler
 ├── services/
-│   ├── api.js               # Axios instance with interceptors for Express/MongoDB
-│   ├── employeeService.js  # CRUD operations with automatic mock fallback
-│   └── analyticsService.js  # Analytics data fetchers
+│   ├── api.js               # Axios instance (credentials + CSRF header, friendly errors)
+│   ├── authService.js       # Signup, login, logout, session restoration
+│   ├── employeeService.js   # Employee + appraisal API calls
+│   ├── workspaceService.js  # Settings, activity log, notification read state
+│   └── aiService.js         # Groq AI status + appraisal feedback (via the backend)
+├── utils/                   # Pure, unit-tested business rules (also used by the backend)
 ├── App.jsx                  # React Router DOM configuration
 ├── index.css                # Tailwind CSS v4 directives & scrollbars
 └── main.jsx                 # React root mount
@@ -76,12 +80,15 @@ frontend/src/
 
 ---
 
-## 🔌 Future Express & MongoDB Backend Integration
+## 🔌 Backend connection
 
-Axios is pre-configured in `src/services/api.js`. To connect your Express API:
+All data is stored in MongoDB through the Express API in `../backend` (see the
+root `README.md`). There is no offline or mock-data mode: if the API is
+unreachable the UI shows an error with a retry button.
 
-1. Create a `.env` file in `frontend/`:
-   ```env
-   VITE_API_BASE_URL=http://localhost:5000/api
-   ```
-2. When the backend is online, requests will automatically route to MongoDB through `employeeService.js` and `analyticsService.js`. If the backend is unreachable, the system automatically falls back to local high-fidelity mock data.
+The API address is set at build time:
+
+```env
+# frontend/.env.local (git-ignored) – see .env.example
+VITE_API_BASE_URL=http://localhost:5000/api
+```

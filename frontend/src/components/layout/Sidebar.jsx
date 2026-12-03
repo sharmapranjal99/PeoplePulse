@@ -34,8 +34,8 @@ export default function Sidebar({ isOpen, onClose }) {
     { name: 'Settings', path: '/settings', icon: Settings },
   ];
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout(); // server revokes the session; UI is signed out even if offline
     showToast('Signed out of PeoplePulse.', 'info');
     navigate('/login');
   };

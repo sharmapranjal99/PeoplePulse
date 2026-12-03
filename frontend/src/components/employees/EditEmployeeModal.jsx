@@ -27,7 +27,7 @@ function EditEmployeeForm({ employee, onClose, onSave }) {
     if (modalError) setModalError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setModalError('');
 
@@ -54,7 +54,7 @@ function EditEmployeeForm({ employee, onClose, onSave }) {
         .map((s) => s.trim())
         .filter(Boolean);
 
-      onSave(employee.id, {
+      await onSave(employee.id, {
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
         role: formData.role.trim() || 'Staff Specialist',

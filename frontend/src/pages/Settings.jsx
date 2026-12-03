@@ -12,12 +12,13 @@ import {
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_SETTINGS, EVALUATION_PERIODS } from '../data/mockData';
-import { resolveEvaluationCycle, describeProfileChanges } from '../utils/settings';
+import { resolveEvaluationCycle } from '../utils/settings';
 import { API_BASE_URL } from '../config';
 
 export default function Settings() {
   const { settings, updateSettings, showToast } = useEmployees();
-  const { user, updateUserProfile } = useAuth();
+  const { user } = useAuth();
+  const [saving, setSaving] = useState(false);
 
   const [formSettings, setFormSettings] = useState({
     adminName: user?.name || '',
@@ -40,46 +41,53 @@ export default function Settings() {
     }));
   };
 
-  const handleSave = (e) => {
+  // One server request saves the admin profile and the settings. The server
+  // validates everything first: an invalid profile saves nothing, and only the
+  // fields that really changed are logged.
+  const handleSave = async (e) => {
     if (e) e.preventDefault();
-
-    // 1. Update user profile in AuthContext. It validates first and throws on invalid
-    //    input; then NOTHING is saved (profile or settings) and the error is shown.
-    let changedProfileFields;
+    if (saving) return;
+    setSaving(true);
     try {
-      changedProfileFields = updateUserProfile({
-        name: formSettings.adminName,
-        email: formSettings.adminEmail,
-        organization: formSettings.organizationName,
-      });
-    } catch (err) {
-      showToast(err.message || 'Unable to save the administrator profile.', 'error');
-      return;
+      await updateSettings(
+        {
+          evaluationCycle: formSettings.evaluationCycle,
+          topPerformerThreshold: Number(formSettings.topPerformerThreshold),
+          improvementThreshold: Number(formSettings.improvementThreshold),
+          emailAlerts: formSettings.emailAlerts,
+          activityNotifications: formSettings.activityNotifications,
+        },
+        {
+          profile: {
+            name: formSettings.adminName,
+            email: formSettings.adminEmail,
+            organization: formSettings.organizationName,
+          },
+        }
+      );
+    } finally {
+      setSaving(false);
     }
-
-    // 2. Update platform thresholds in EmployeeContext (logs exactly what changed)
-    updateSettings(
-      {
-        evaluationCycle: formSettings.evaluationCycle,
-        topPerformerThreshold: Number(formSettings.topPerformerThreshold),
-        improvementThreshold: Number(formSettings.improvementThreshold),
-        emailAlerts: formSettings.emailAlerts,
-        activityNotifications: formSettings.activityNotifications,
-      },
-      describeProfileChanges(changedProfileFields, { organization: formSettings.organizationName })
-    );
   };
 
-  const handleResetDefaults = () => {
-    setFormSettings((prev) => ({
-      ...prev,
-      ...DEFAULT_SETTINGS,
-      adminName: user?.name || '',
-      adminEmail: user?.email || '',
-      organizationName: user?.organization || '',
-    }));
-    updateSettings(DEFAULT_SETTINGS);
-    showToast('Evaluation settings restored to standard defaults.', 'info');
+  const handleResetDefaults = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const ok = await updateSettings(DEFAULT_SETTINGS);
+      if (ok) {
+        setFormSettings((prev) => ({
+          ...prev,
+          ...DEFAULT_SETTINGS,
+          adminName: user?.name || '',
+          adminEmail: user?.email || '',
+          organizationName: user?.organization || '',
+        }));
+        showToast('Evaluation settings restored to standard defaults.', 'info');
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
