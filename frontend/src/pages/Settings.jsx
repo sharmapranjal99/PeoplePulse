@@ -12,7 +12,7 @@ import {
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_SETTINGS, EVALUATION_PERIODS } from '../data/mockData';
-import { resolveEvaluationCycle } from '../utils/settings';
+import { resolveEvaluationCycle, describeProfileChanges } from '../utils/settings';
 import { API_BASE_URL } from '../config';
 
 export default function Settings() {
@@ -45,8 +45,9 @@ export default function Settings() {
 
     // 1. Update user profile in AuthContext. It validates first and throws on invalid
     //    input; then NOTHING is saved (profile or settings) and the error is shown.
+    let changedProfileFields;
     try {
-      updateUserProfile({
+      changedProfileFields = updateUserProfile({
         name: formSettings.adminName,
         email: formSettings.adminEmail,
         organization: formSettings.organizationName,
@@ -56,14 +57,17 @@ export default function Settings() {
       return;
     }
 
-    // 2. Update platform thresholds in EmployeeContext
-    updateSettings({
-      evaluationCycle: formSettings.evaluationCycle,
-      topPerformerThreshold: Number(formSettings.topPerformerThreshold),
-      improvementThreshold: Number(formSettings.improvementThreshold),
-      emailAlerts: formSettings.emailAlerts,
-      activityNotifications: formSettings.activityNotifications,
-    });
+    // 2. Update platform thresholds in EmployeeContext (logs exactly what changed)
+    updateSettings(
+      {
+        evaluationCycle: formSettings.evaluationCycle,
+        topPerformerThreshold: Number(formSettings.topPerformerThreshold),
+        improvementThreshold: Number(formSettings.improvementThreshold),
+        emailAlerts: formSettings.emailAlerts,
+        activityNotifications: formSettings.activityNotifications,
+      },
+      describeProfileChanges(changedProfileFields, { organization: formSettings.organizationName })
+    );
   };
 
   const handleResetDefaults = () => {
@@ -111,10 +115,10 @@ export default function Settings() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200">
+      <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto">
         <button
           onClick={() => setActiveTab('general')}
-          className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-all ${
+          className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-all ${
             activeTab === 'general'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -124,7 +128,7 @@ export default function Settings() {
         </button>
         <button
           onClick={() => setActiveTab('evaluation')}
-          className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-all ${
+          className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-all ${
             activeTab === 'evaluation'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -134,7 +138,7 @@ export default function Settings() {
         </button>
         <button
           onClick={() => setActiveTab('notifications')}
-          className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-all ${
+          className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-all ${
             activeTab === 'notifications'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -144,7 +148,7 @@ export default function Settings() {
         </button>
         <button
           onClick={() => setActiveTab('api')}
-          className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-all ${
+          className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-all ${
             activeTab === 'api'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'

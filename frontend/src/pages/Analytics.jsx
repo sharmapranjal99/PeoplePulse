@@ -25,6 +25,7 @@ import {
 import { useEmployees } from '../context/EmployeeContext';
 import { DEPARTMENTS, DEPARTMENT_COLORS } from '../data/mockData';
 import { getRatingTier, getRatingBands, countByRatingTier, RATING_TIERS } from '../utils/ratings';
+import { countByExperienceBracket } from '../utils/experience';
 import Badge from '../components/common/Badge';
 
 // Existing tier colours of the score distribution chart
@@ -109,29 +110,10 @@ export default function Analytics() {
     }));
   }, [filteredEmployees, settings]);
 
-  // 3. Employee Experience Distribution
+  // 3. Employee Experience Distribution (by completed years – utils/experience.js)
   const experienceDistribution = useMemo(() => {
     if (filteredEmployees.length === 0) return [];
-
-    let entry = 0;   // 0-2 yrs
-    let mid = 0;     // 3-5 yrs
-    let senior = 0;  // 6-10 yrs
-    let veteran = 0; // 10+ yrs
-
-    filteredEmployees.forEach((emp) => {
-      const exp = parseFloat(emp.experienceYears !== undefined ? emp.experienceYears : emp.experience) || 0;
-      if (exp <= 2) entry++;
-      else if (exp <= 5) mid++;
-      else if (exp <= 10) senior++;
-      else veteran++;
-    });
-
-    return [
-      { bracket: '0-2 Yrs (Entry)', count: entry, fill: '#06b6d4' },
-      { bracket: '3-5 Yrs (Mid-Level)', count: mid, fill: '#3b82f6' },
-      { bracket: '6-10 Yrs (Senior)', count: senior, fill: '#6366f1' },
-      { bracket: '10+ Yrs (Principal)', count: veteran, fill: '#f59e0b' },
-    ];
+    return countByExperienceBracket(filteredEmployees);
   }, [filteredEmployees]);
 
   // 4. Employee Performance Rankings (Sorted by latest evaluated score)

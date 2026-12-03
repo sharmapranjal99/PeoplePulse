@@ -9,7 +9,7 @@
 //   activityNotifications  show activities in the notification bell. Activities are
 //                          always recorded; this only controls the bell.
 
-import { EVALUATION_PERIODS } from '../data/mockData.js';
+import { DEFAULT_SETTINGS, EVALUATION_PERIODS } from '../data/mockData.js';
 import { getLatestValidEvaluation } from './evaluations.js';
 import { needsImprovement, resolveThresholds } from './ratings.js';
 
@@ -26,6 +26,50 @@ export const arePerformanceAlertsEnabled = (settings) => settings?.emailAlerts !
 
 export const areActivityNotificationsEnabled = (settings) =>
   settings?.activityNotifications !== false;
+
+// ---------- Settings activity messages (L-2) ----------
+// Each setting is compared by its EFFECTIVE value (what the app actually uses), so a
+// missing or legacy stored value that behaves the same is not reported as a change.
+const onOff = (value) => (value ? 'On' : 'Off');
+const percent = (value) => `${value}%`;
+const thresholdValue = (settings, key) => {
+  const num = Number(settings?.[key]);
+  return Number.isFinite(num) ? num : DEFAULT_SETTINGS[key];
+};
+const SETTING_DESCRIPTORS = [
+  { key: 'evaluationCycle', label: 'Default evaluation period', value: resolveEvaluationCycle, format: String },
+  { key: 'topPerformerThreshold', label: 'Top performer threshold', value: (s) => thresholdValue(s, 'topPerformerThreshold'), format: percent },
+  { key: 'improvementThreshold', label: 'Needs improvement threshold', value: (s) => thresholdValue(s, 'improvementThreshold'), format: percent },
+  { key: 'emailAlerts', label: 'Performance score alerts', value: arePerformanceAlertsEnabled, format: onOff },
+  { key: 'activityNotifications', label: 'Activity notifications', value: areActivityNotificationsEnabled, format: onOff },
+];
+
+/**
+ * Human-readable list of settings that would really change when `updates` is
+ * merged into `current`, e.g. ["Top performer threshold: 90% → 85%"].
+ * Only keys present in `updates` are compared. Empty array = nothing changes.
+ */
+export function describeSettingsChanges(current, updates) {
+  const next = { ...current, ...updates };
+  return SETTING_DESCRIPTORS.filter(({ key }) => updates && key in updates).flatMap(({ label, value, format }) => {
+    const before = value(current);
+    const after = value(next);
+    return before === after ? [] : [`${label}: ${format(before)} → ${format(after)}`];
+  });
+}
+
+/**
+ * Messages for changed admin profile fields (names come from updateUserProfile).
+ * The email address itself is not written into the activity log.
+ */
+export function describeProfileChanges(changedFields, values = {}) {
+  const fields = Array.isArray(changedFields) ? changedFields : [];
+  return [
+    fields.includes('name') && 'Admin name updated',
+    fields.includes('email') && 'Admin email updated',
+    fields.includes('organization') && `Organization name changed to "${String(values.organization ?? '').trim()}"`,
+  ].filter(Boolean);
+}
 
 const evaluationIds = (employee) =>
   new Set(

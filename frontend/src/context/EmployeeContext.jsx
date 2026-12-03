@@ -5,8 +5,8 @@ import { DEFAULT_SETTINGS } from '../data/mockData';
 import { getRatingTier, isTopPerformer, needsImprovement, resolveThresholds } from '../utils/ratings';
 import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../utils/evaluations';
 import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
-import { loadActivities, prependActivity } from '../utils/activities';
-import { getPerformanceAlert } from '../utils/settings';
+import { loadActivities, prependActivity, loadReadIds, pruneReadIds } from '../utils/activities';
+import { getPerformanceAlert, describeSettingsChanges } from '../utils/settings';
 import { buildEmployeeCsv, CSV_BOM } from '../utils/csv';
 
 const EmployeeContext = createContext(null);
@@ -69,6 +69,19 @@ export function EmployeeProvider({ children }) {
     }
   });
 
+  // Notification read status (L-1): stored per organization AND per account, and
+  // only for activities that still exist (so never more than MAX_ACTIVITIES ids).
+  const readStateKey = `${orgStoragePrefix}_notifications_read_${String(user?.id || user?.email || 'guest')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '_')}`;
+  const [readActivityIds, setReadActivityIds] = useState(() => {
+    try {
+      return loadReadIds(localStorage.getItem(readStateKey), activities);
+    } catch {
+      return [];
+    }
+  });
+
   const [toast, setToast] = useState(null);
 
   // Sync to localStorage
@@ -87,6 +100,18 @@ export function EmployeeProvider({ children }) {
       console.error('Failed to save activities:', err);
     }
   }, [activities, activitiesKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(readStateKey, JSON.stringify(pruneReadIds(readActivityIds, activities)));
+    } catch (err) {
+      console.error('Failed to save notification read status:', err);
+    }
+  }, [readActivityIds, activities, readStateKey]);
+
+  const markAllActivitiesRead = useCallback(() => {
+    setReadActivityIds(activities.map((a) => a.id));
+  }, [activities]);
 
   useEffect(() => {
     try {
@@ -343,18 +368,28 @@ export function EmployeeProvider({ children }) {
     showToast(`Employee "${empName}" removed.`, 'info');
   }, [employees, logActivity, showToast]);
 
-  // Update settings
-  const updateSettings = useCallback((newSettings) => {
-    setSettings((prev) => ({ ...prev, ...newSettings }));
+  // Update settings. `profileChanges` are messages for admin profile fields changed in
+  // the same save (Settings page). Logs exactly what changed; when nothing changed,
+  // nothing is written or logged.
+  const updateSettings = useCallback((newSettings, profileChanges = []) => {
+    const settingChanges = describeSettingsChanges(settings, newSettings);
+    const changes = [...profileChanges, ...settingChanges];
+    if (changes.length === 0) {
+      showToast('No changes to save.', 'info');
+      return;
+    }
+    if (settingChanges.length > 0) {
+      setSettings((prev) => ({ ...prev, ...newSettings }));
+    }
     logActivity(
       'Settings Updated',
-      'Evaluation thresholds and platform parameters updated.',
+      `Updated: ${changes.join('; ')}.`,
       'settings',
       'Settings',
       'indigo'
     );
     showToast('Platform preferences saved successfully.', 'success');
-  }, [logActivity, showToast]);
+  }, [settings, logActivity, showToast]);
 
   // Re-sync from localStorage
   const resyncData = useCallback(() => {
@@ -450,6 +485,8 @@ export function EmployeeProvider({ children }) {
         employees,
         settings,
         activities,
+        readActivityIds,
+        markAllActivitiesRead,
         kpis,
         toast,
         showToast,

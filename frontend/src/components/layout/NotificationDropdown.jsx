@@ -6,14 +6,14 @@ import ActivityTime from '../common/ActivityTime';
 import { areActivityNotificationsEnabled } from '../../utils/settings';
 
 export default function NotificationDropdown() {
-  const { activities, settings } = useEmployees();
+  // Read status is persisted per organization and account in EmployeeContext
+  const { activities, settings, readActivityIds: readIds, markAllActivitiesRead } = useEmployees();
   // Settings › Employee Activity Notifications: activities are always recorded,
   // this only controls whether the bell (list + unread badge) shows them.
   const notificationsEnabled = areActivityNotificationsEnabled(settings);
   const notifications = notificationsEnabled ? activities : [];
   const now = useNow();
   const [isOpen, setIsOpen] = useState(false);
-  const [readIds, setReadIds] = useState([]);
   const dropdownRef = useRef(null);
 
   useEffect(() => {
@@ -30,7 +30,7 @@ export default function NotificationDropdown() {
   const unreadCount = unreadActivities.length;
 
   const markAllAsRead = () => {
-    setReadIds(notifications.map((a) => a.id));
+    markAllActivitiesRead();
   };
 
   const getIcon = (type) => {

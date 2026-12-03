@@ -92,6 +92,31 @@ export function loadActivities(stored) {
   );
 }
 
+// ---------- Notification read status (L-1) ----------
+// Keeps only string ids of activities that still exist, without duplicates, in
+// the given order. Because activities are capped at MAX_ACTIVITIES, so is this list.
+export function pruneReadIds(readIds, activities) {
+  const existing = new Set(
+    (Array.isArray(activities) ? activities : []).map((act) => act?.id).filter((id) => typeof id === 'string')
+  );
+  const kept = [];
+  const seen = new Set();
+  for (const id of Array.isArray(readIds) ? readIds : []) {
+    if (typeof id === 'string' && existing.has(id) && !seen.has(id)) {
+      seen.add(id);
+      kept.push(id);
+      if (kept.length >= MAX_ACTIVITIES) break;
+    }
+  }
+  return kept;
+}
+
+// Parses stored read ids (JSON string or null) and prunes them against the current
+// activities. Throws on malformed JSON (the caller falls back to []).
+export function loadReadIds(stored, activities) {
+  return pruneReadIds(stored ? JSON.parse(stored) : [], activities);
+}
+
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // Exact local date and time, e.g. "3 Dec 2026, 14:05" (locale-independent)

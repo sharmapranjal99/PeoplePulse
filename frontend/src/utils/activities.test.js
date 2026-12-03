@@ -15,6 +15,8 @@ import {
   formatActivityDateTime,
   formatActivityTime,
   getActivityTimeDisplay,
+  pruneReadIds,
+  loadReadIds,
 } from './activities.js';
 
 const SEC = 1000;
@@ -289,5 +291,45 @@ describe('getActivityTimeDisplay', () => {
   test('never displays the stored legacy "Just now" text for old activities', () => {
     const display = getActivityTimeDisplay(legacy(NOW - 2 * DAY), NOW);
     assert.equal(display.label, '2 days ago');
+  });
+});
+
+describe('pruneReadIds / loadReadIds – persisted notification read status (L-1)', () => {
+  const acts = makeList(5); // ids act_<ms>_t0 .. t4
+
+  test('keeps only ids of activities that still exist, in order, without duplicates', () => {
+    const ids = [acts[2].id, 'act_123_gone', acts[0].id, acts[2].id, 42, null, acts[4].id];
+    assert.deepEqual(pruneReadIds(ids, acts), [acts[2].id, acts[0].id, acts[4].id]);
+  });
+
+  test('never keeps more than MAX_ACTIVITIES ids', () => {
+    const many = makeList(150);
+    const kept = pruneReadIds(many.map((a) => a.id), many);
+    assert.equal(kept.length, MAX_ACTIVITIES);
+  });
+
+  test('ids from another organization/account are dropped (no shared ids)', () => {
+    const otherOrg = makeList(3).map((a) => ({ ...a, id: a.id.replace('_t', '_other') }));
+    assert.deepEqual(pruneReadIds(otherOrg.map((a) => a.id), acts), []);
+  });
+
+  test('invalid inputs give an empty list', () => {
+    assert.deepEqual(pruneReadIds(undefined, acts), []);
+    assert.deepEqual(pruneReadIds({ a: 1 }, acts), []);
+    assert.deepEqual(pruneReadIds([acts[0].id], null), []);
+  });
+
+  test('loadReadIds parses stored JSON and prunes; malformed JSON throws for the caller', () => {
+    assert.deepEqual(loadReadIds(null, acts), []);
+    assert.deepEqual(loadReadIds(JSON.stringify([acts[1].id, 'missing']), acts), [acts[1].id]);
+    assert.deepEqual(loadReadIds('{"not":"an array"}', acts), []);
+    assert.throws(() => loadReadIds('[broken', acts));
+  });
+
+  test('does not mutate its inputs', () => {
+    const ids = [acts[0].id, 'missing'];
+    const copy = [...ids];
+    pruneReadIds(ids, acts);
+    assert.deepEqual(ids, copy);
   });
 });

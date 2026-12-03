@@ -11,6 +11,8 @@ import {
   arePerformanceAlertsEnabled,
   areActivityNotificationsEnabled,
   getPerformanceAlert,
+  describeSettingsChanges,
+  describeProfileChanges,
 } from './settings.js';
 
 const TODAY = '2026-12-03';
@@ -165,5 +167,62 @@ describe('getPerformanceAlert – recording an appraisal', () => {
   test('no alert when performance alerts are turned off', () => {
     const [before, after] = save(employee([appraisal('eval_1_a', 85, '2026-09-01')]), appraisal('eval_2_b', 40, '2026-11-01'));
     assert.equal(getPerformanceAlert(before, after, { ...DEFAULT_SETTINGS, emailAlerts: false }), null);
+  });
+});
+
+describe('describeSettingsChanges – accurate activity messages (L-2)', () => {
+  test('no changes → empty list', () => {
+    assert.deepEqual(describeSettingsChanges(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS }), []);
+    assert.deepEqual(describeSettingsChanges(DEFAULT_SETTINGS, {}), []);
+  });
+
+  test('describes each changed setting with before → after', () => {
+    const changes = describeSettingsChanges(DEFAULT_SETTINGS, {
+      evaluationCycle: 'Annual',
+      topPerformerThreshold: 85,
+      improvementThreshold: 65,
+      emailAlerts: false,
+      activityNotifications: false,
+    });
+    assert.deepEqual(changes, [
+      'Default evaluation period: Quarterly → Annual',
+      'Top performer threshold: 90% → 85%',
+      'Needs improvement threshold: 70% → 65%',
+      'Performance score alerts: On → Off',
+      'Activity notifications: On → Off',
+    ]);
+  });
+
+  test('only keys present in the update are compared', () => {
+    assert.deepEqual(describeSettingsChanges({ ...DEFAULT_SETTINGS, emailAlerts: false }, { topPerformerThreshold: 90 }), []);
+  });
+
+  test('compares effective values: number vs numeric string, missing toggles, invalid period', () => {
+    assert.deepEqual(describeSettingsChanges({ ...DEFAULT_SETTINGS, topPerformerThreshold: '90' }, { topPerformerThreshold: 90 }), []);
+    assert.deepEqual(describeSettingsChanges({ evaluationCycle: 'Quarterly' }, { emailAlerts: true, activityNotifications: true }), []);
+    assert.deepEqual(describeSettingsChanges({ evaluationCycle: 'Monthly' }, { evaluationCycle: 'Quarterly' }), []);
+    assert.deepEqual(describeSettingsChanges({ evaluationCycle: 'Monthly' }, { evaluationCycle: 'Annual' }), ['Default evaluation period: Quarterly → Annual']);
+  });
+
+  test('restoring defaults from customised settings lists every reverted value', () => {
+    const custom = { ...DEFAULT_SETTINGS, evaluationCycle: 'Half-Yearly', emailAlerts: false };
+    assert.deepEqual(describeSettingsChanges(custom, DEFAULT_SETTINGS), [
+      'Default evaluation period: Half-Yearly → Quarterly',
+      'Performance score alerts: Off → On',
+    ]);
+  });
+});
+
+describe('describeProfileChanges (L-2)', () => {
+  test('messages per changed profile field; email address is not logged', () => {
+    assert.deepEqual(describeProfileChanges([], {}), []);
+    assert.deepEqual(describeProfileChanges(['name']), ['Admin name updated']);
+    assert.deepEqual(describeProfileChanges(['email'], { email: 'secret@example.test' }), ['Admin email updated']);
+    assert.deepEqual(describeProfileChanges(['name', 'email', 'organization'], { organization: '  New Org ' }), [
+      'Admin name updated',
+      'Admin email updated',
+      'Organization name changed to "New Org"',
+    ]);
+    assert.deepEqual(describeProfileChanges(undefined), []);
   });
 });
