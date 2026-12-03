@@ -12,6 +12,8 @@ import {
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_SETTINGS, EVALUATION_PERIODS } from '../data/mockData';
+import { resolveEvaluationCycle } from '../utils/settings';
+import { API_BASE_URL } from '../config';
 
 export default function Settings() {
   const { settings, updateSettings, showToast } = useEmployees();
@@ -21,12 +23,11 @@ export default function Settings() {
     adminName: user?.name || '',
     adminEmail: user?.email || '',
     organizationName: user?.organization || '',
-    evaluationCycle: settings.evaluationCycle || 'Quarterly',
+    evaluationCycle: resolveEvaluationCycle(settings),
     topPerformerThreshold: settings.topPerformerThreshold || 90,
     improvementThreshold: settings.improvementThreshold || 70,
     emailAlerts: settings.emailAlerts !== undefined ? settings.emailAlerts : true,
     activityNotifications: settings.activityNotifications !== undefined ? settings.activityNotifications : true,
-    apiEndpoint: settings.apiEndpoint || 'http://localhost:5000/api',
   });
 
   const [activeTab, setActiveTab] = useState('general');
@@ -56,7 +57,6 @@ export default function Settings() {
       improvementThreshold: Number(formSettings.improvementThreshold),
       emailAlerts: formSettings.emailAlerts,
       activityNotifications: formSettings.activityNotifications,
-      apiEndpoint: formSettings.apiEndpoint,
     });
   };
 
@@ -324,7 +324,7 @@ export default function Settings() {
                     Employee Activity Notifications
                   </span>
                   <span className="text-xs text-slate-500">
-                    Automatically record all employee registration, updates, and removals in the live activity audit feed.
+                    Show employee registrations, updates, removals, and other activity in the notification bell, including its unread badge. Activity is always recorded in the Dashboard's Recent Activities.
                   </span>
                 </div>
               </label>
@@ -360,15 +360,16 @@ export default function Settings() {
                 <span className="font-semibold text-slate-700">Target Express API Endpoint</span>
                 <input
                   type="text"
-                  name="apiEndpoint"
-                  value={formSettings.apiEndpoint}
-                  onChange={handleChange}
+                  readOnly
+                  value={API_BASE_URL}
+                  aria-label="Configured API base URL (read-only)"
+                  title="Configured via VITE_API_BASE_URL at build time"
                   className="w-full sm:w-80 px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-slate-800 text-xs outline-none"
                 />
               </div>
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-700">API Configuration Status</span>
-                <span className="text-slate-600 font-medium">Ready for VITE_API_BASE_URL</span>
+                <span className="text-slate-600 font-medium">Configured via VITE_API_BASE_URL at build time (read-only)</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-700">Database Connection</span>

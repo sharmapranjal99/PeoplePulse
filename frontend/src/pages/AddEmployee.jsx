@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { DEPARTMENTS, EVALUATION_PERIODS } from '../data/mockData';
 import { getTodayISO } from '../utils/evaluations';
 import { getRatingTier, resolveThresholds } from '../utils/ratings';
+import { resolveEvaluationCycle } from '../utils/settings';
 
 export default function AddEmployee() {
   const navigate = useNavigate();
@@ -32,7 +33,7 @@ export default function AddEmployee() {
     department: '',
     experience: '',
     performanceScore: 70, // 0-100 score slider
-    evaluationPeriod: 'Quarterly',
+    evaluationPeriod: resolveEvaluationCycle(settings), // organization default (Settings)
     evaluationDate: getTodayISO(),
     evaluatedBy: user?.name || 'HR Administrator',
     evaluationNotes: '',

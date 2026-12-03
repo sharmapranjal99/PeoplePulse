@@ -1,14 +1,16 @@
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 export default function Toast({ toast, onClose }) {
   const icons = {
     success: <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />,
+    warning: <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />,
     error: <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />,
     info: <Info className="w-5 h-5 text-blue-500 shrink-0" />,
   };
 
   const borders = {
     success: 'border-emerald-200 bg-white text-slate-800 shadow-lg shadow-emerald-500/10',
+    warning: 'border-amber-200 bg-white text-slate-800 shadow-lg shadow-amber-500/10',
     error: 'border-rose-200 bg-white text-slate-800 shadow-lg shadow-rose-500/10',
     info: 'border-blue-200 bg-white text-slate-800 shadow-lg shadow-blue-500/10',
   };

@@ -3,9 +3,14 @@ import { Bell, Check, Sparkles, UserPlus, Trash2, CheckCircle2 } from 'lucide-re
 import { useEmployees } from '../../context/EmployeeContext';
 import useNow from '../../hooks/useNow';
 import ActivityTime from '../common/ActivityTime';
+import { areActivityNotificationsEnabled } from '../../utils/settings';
 
 export default function NotificationDropdown() {
-  const { activities } = useEmployees();
+  const { activities, settings } = useEmployees();
+  // Settings › Employee Activity Notifications: activities are always recorded,
+  // this only controls whether the bell (list + unread badge) shows them.
+  const notificationsEnabled = areActivityNotificationsEnabled(settings);
+  const notifications = notificationsEnabled ? activities : [];
   const now = useNow();
   const [isOpen, setIsOpen] = useState(false);
   const [readIds, setReadIds] = useState([]);
@@ -21,11 +26,11 @@ export default function NotificationDropdown() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const unreadActivities = activities.filter((a) => !readIds.includes(a.id));
+  const unreadActivities = notifications.filter((a) => !readIds.includes(a.id));
   const unreadCount = unreadActivities.length;
 
   const markAllAsRead = () => {
-    setReadIds(activities.map((a) => a.id));
+    setReadIds(notifications.map((a) => a.id));
   };
 
   const getIcon = (type) => {
@@ -64,7 +69,9 @@ export default function NotificationDropdown() {
                   {unreadCount} new
                 </span>
               ) : (
-                <span className="text-xs text-slate-400">All caught up</span>
+                <span className="text-xs text-slate-400">
+                  {notificationsEnabled ? 'All caught up' : 'Turned off'}
+                </span>
               )}
             </div>
             {unreadCount > 0 && (
@@ -78,12 +85,16 @@ export default function NotificationDropdown() {
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-            {activities.length === 0 ? (
+            {!notificationsEnabled ? (
+              <div className="py-8 px-4 text-center text-xs text-slate-400">
+                Activity notifications are turned off in Settings. Activity is still recorded in the Dashboard's Recent Activities.
+              </div>
+            ) : notifications.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-400">
                 No notifications logged yet.
               </div>
             ) : (
-              activities.slice(0, 6).map((item) => {
+              notifications.slice(0, 6).map((item) => {
                 const isUnread = !readIds.includes(item.id);
                 return (
                   <div

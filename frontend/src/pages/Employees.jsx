@@ -31,6 +31,7 @@ import { useAuth } from '../context/AuthContext';
 import { DEPARTMENTS, EVALUATION_PERIODS } from '../data/mockData';
 import { getTodayISO, getLatestValidEvaluation } from '../utils/evaluations';
 import { getRatingTier, getRatingBands, RATING_TIERS, RATING_BAR_CLASSES } from '../utils/ratings';
+import { resolveEvaluationCycle } from '../utils/settings';
 
 // Performance score filter option -> rating tier (same rules as badges and KPIs)
 const SCORE_FILTER_TIERS = {
@@ -70,14 +71,21 @@ export default function Employees() {
   // New evaluation form state inside profile modal
   const [showAddEvalForm, setShowAddEvalForm] = useState(false);
   const [newEvalScore, setNewEvalScore] = useState(80);
-  const [newEvalPeriod, setNewEvalPeriod] = useState('Quarterly');
+  const [newEvalPeriod, setNewEvalPeriod] = useState(() => resolveEvaluationCycle(settings));
   const [newEvalDate, setNewEvalDate] = useState(getTodayISO());
   const [newEvalNotes, setNewEvalNotes] = useState('');
+
+  // Every newly opened appraisal form starts at the organization's default period;
+  // a manual choice is kept while the form stays open.
+  const toggleEvalForm = (show) => {
+    if (show) setNewEvalPeriod(resolveEvaluationCycle(settings));
+    setShowAddEvalForm(show);
+  };
 
   const openEmployeeModal = (empId, tab = 'overview', showEval = false) => {
     setActiveEmployeeId(empId);
     setModalTab(tab);
-    setShowAddEvalForm(showEval);
+    toggleEvalForm(showEval);
   };
 
   const filterDepartments = ['All', ...DEPARTMENTS];
@@ -641,7 +649,7 @@ export default function Employees() {
                     Scores are assigned by HR/Admin and preserved over time.
                   </p>
                   <button
-                    onClick={() => setShowAddEvalForm(!showAddEvalForm)}
+                    onClick={() => toggleEvalForm(!showAddEvalForm)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 rounded-xl transition-colors"
                   >
                     <PlusCircle className="w-3.5 h-3.5" />

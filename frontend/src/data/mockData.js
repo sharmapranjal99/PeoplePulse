@@ -25,13 +25,15 @@ export const DEPARTMENT_COLORS = {
   'Other': '#64748b',
 };
 
+// How each setting is interpreted: src/utils/settings.js.
+// `emailAlerts` controls in-app performance alerts (historical key name; no email
+// is sent). The API base URL is build-time config (src/config.js), not a setting.
 export const DEFAULT_SETTINGS = {
   evaluationCycle: 'Quarterly',
   topPerformerThreshold: 90,
   improvementThreshold: 70,
   emailAlerts: true,
-  weeklyReport: true,
-  apiEndpoint: 'http://localhost:5000/api',
+  activityNotifications: true,
 };
 
 // Rating tiers are derived from the thresholds above – see src/utils/ratings.js

@@ -6,6 +6,7 @@ import { getRatingTier, isTopPerformer, needsImprovement, resolveThresholds } fr
 import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../utils/evaluations';
 import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
 import { loadActivities, prependActivity } from '../utils/activities';
+import { getPerformanceAlert } from '../utils/settings';
 
 const EmployeeContext = createContext(null);
 
@@ -207,16 +208,26 @@ export function EmployeeProvider({ children }) {
       'blue'
     );
 
-    showToast(`Employee "${newRecord.name}" successfully enrolled!`, 'success');
+    // In-app performance alert (Settings › Performance Score Alerts); the save itself succeeded
+    const alert = getPerformanceAlert(null, newRecord, settings);
+    if (alert) {
+      showToast(
+        `Employee "${newRecord.name}" successfully enrolled. Performance alert: initial score ${alert.score}% is below the ${alert.threshold}% threshold.`,
+        'warning'
+      );
+    } else {
+      showToast(`Employee "${newRecord.name}" successfully enrolled!`, 'success');
+    }
     return newRecord;
-  }, [employees, logActivity, showToast, user]);
+  }, [employees, logActivity, showToast, user, settings]);
 
   // Record a New Performance Evaluation for an employee. History is preserved and the
   // current score is re-derived from the latest valid appraisal by evaluation date.
   // Throws (without changing state) if the appraisal is invalid or future-dated.
   const recordEvaluation = useCallback((employeeId, evaluationData) => {
     // Resolve the employee BEFORE any state change; nothing is saved/logged if missing
-    const empName = findEmployeeOrThrow(employees, employeeId).name;
+    const existing = findEmployeeOrThrow(employees, employeeId);
+    const empName = existing.name;
     const newEvalRecord = createEvaluation({
       score: evaluationData.score,
       period: evaluationData.period,
@@ -242,7 +253,16 @@ export function EmployeeProvider({ children }) {
       'emerald'
     );
 
-    showToast(`Evaluation for ${empName} recorded (${scoreNum}% - ${ratingTier}).`, 'success');
+    // In-app performance alert, only if this appraisal now determines the current score
+    const alert = getPerformanceAlert(existing, addEvaluationToEmployee(existing, newEvalRecord), settings);
+    if (alert) {
+      showToast(
+        `Evaluation for ${empName} recorded (${scoreNum}% - ${ratingTier}). Performance alert: current score is below the ${alert.threshold}% threshold.`,
+        'warning'
+      );
+    } else {
+      showToast(`Evaluation for ${empName} recorded (${scoreNum}% - ${ratingTier}).`, 'success');
+    }
   }, [employees, logActivity, showToast, user, settings]);
 
   // Update general employee fields

@@ -1,8 +1,11 @@
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
-// Base Axios instance configured for future Express + MongoDB backend integration
+// Base Axios instance configured for future Express + MongoDB backend integration.
+// The base URL comes only from build-time config (VITE_API_BASE_URL), never from
+// saved browser settings.
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
