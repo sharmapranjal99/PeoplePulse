@@ -62,3 +62,7 @@ uploads/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ---------- AI assistant local settings ----------
+# Personal Claude Code permissions/preferences – never commit
+.claude/settings.local.json
