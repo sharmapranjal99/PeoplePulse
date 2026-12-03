@@ -7,6 +7,7 @@ import { createEvaluation, addEvaluationToEmployee, withDerivedScore } from '../
 import { createEmployeeId, ensureUniqueIds } from '../utils/ids';
 import { loadActivities, prependActivity } from '../utils/activities';
 import { getPerformanceAlert } from '../utils/settings';
+import { buildEmployeeCsv, CSV_BOM } from '../utils/csv';
 
 const EmployeeContext = createContext(null);
 
@@ -372,30 +373,20 @@ export function EmployeeProvider({ children }) {
       return;
     }
 
-    const headers = ['ID', 'Name', 'Email', 'Role', 'Department', 'Performance Score', 'Rating Tier', 'Experience', 'Status', 'Location', 'Evaluations Count'];
-    const rows = employees.map((emp) => [
-      emp.id,
-      `"${(emp.name || '').replace(/"/g, '""')}"`,
-      emp.email,
-      `"${(emp.role || '').replace(/"/g, '""')}"`,
-      `"${(emp.department || '').replace(/"/g, '""')}"`,
-      emp.performanceScore,
-      `"${getRatingTier(emp.performanceScore, settings)}"`,
-      `"${emp.experience || '0 yrs'}"`,
-      emp.status,
-      `"${(emp.location || 'HQ').replace(/"/g, '""')}"`,
-      Array.isArray(emp.evaluations) ? emp.evaluations.length : 1,
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    // RFC 4180 escaping + formula protection (utils/csv.js). Downloaded as a Blob,
+    // so no character (e.g. '#') can truncate the file the way a data: URL could.
+    const csv = buildEmployeeCsv(employees, settings);
+    const blob = new Blob([CSV_BOM, csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     const cleanOrg = (user?.organization || 'Organization').replace(/[^a-zA-Z0-9]/g, '_');
     link.setAttribute('download', `PeoplePulse_${cleanOrg}_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    // Release the in-memory file once the browser has started the download
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
 
     showToast(`Exported ${employees.length} employee records to CSV.`, 'success');
   }, [employees, showToast, user, settings]);
