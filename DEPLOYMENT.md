@@ -41,7 +41,7 @@ Environment variables (enter secrets only in the Render dashboard):
 
 Leave `DNS_SERVERS` unset. Render provides `PORT`.
 
-The service is named `peoplepulse-api`, giving `https://peoplepulse-api.onrender.com`. If Render
+The service is named `peoplepulse-api`, usually giving `https://peoplepulse-api.onrender.com`, but Render can add a suffix (this deployment: `https://peoplepulse-api-uzwf.onrender.com`). If Render
 assigns a different URL, update the destination in `frontend/vercel.json`.
 
 ## 3. Frontend on Vercel
