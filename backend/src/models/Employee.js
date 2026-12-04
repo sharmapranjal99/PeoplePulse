@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { DEPARTMENTS, EVALUATION_PERIODS, isValidISODate } from '../shared.js';
+import { EMPLOYEE_ID_PATTERN } from '../services/employeeIdService.js';
 
 export const EMPLOYEE_STATUSES = ['Active', 'In Review', 'On Leave'];
 
@@ -22,7 +23,9 @@ const evaluationSchema = new mongoose.Schema(
 const employeeSchema = new mongoose.Schema(
   {
     organization: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-    employeeId: { type: String, required: true, match: /^EMP-[0-9A-F]{4,8}$/ }, // shown in the UI
+    // Shown in the UI. Sequential per organization (EMP-0001, EMP-0002, …); the
+    // 8-hex legacy format is still accepted for records not yet migrated.
+    employeeId: { type: String, required: true, match: EMPLOYEE_ID_PATTERN },
     name: { type: String, required: true, trim: true, maxlength: 100 },
     email: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
     department: { type: String, required: true, enum: DEPARTMENTS },

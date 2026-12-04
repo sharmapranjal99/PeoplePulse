@@ -23,7 +23,7 @@ describe('employee CRUD', () => {
     const res = await A.c.post('/employees', employeeInput({ name: 'Cara Coder', performanceScore: 78, skills: 'React, Kotlin, React' }));
     assert.equal(res.status, 201);
     const e = res.body.employee;
-    assert.match(e.id, /^EMP-[0-9A-F]{8}$/);
+    assert.equal(e.id, 'EMP-0001', 'first employee of a new organization (sequential ids)');
     assert.equal(e.performanceScore, 78);
     assert.equal(e.experience, '3 yrs');
     assert.deepEqual(e.skills, ['React', 'Kotlin'], 'deduplicated');

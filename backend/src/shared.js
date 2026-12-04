@@ -17,7 +17,9 @@ export {
   isValidISODate,
   getTodayISO,
 } from '../../frontend/src/utils/evaluations.js';
-export { createEmployeeId, createEvaluationId } from '../../frontend/src/utils/ids.js';
+// Appraisal ids only - employee ids are sequential and allocated by the backend
+// (services/employeeIdService.js)
+export { createEvaluationId } from '../../frontend/src/utils/ids.js';
 export { getRatingTier, resolveThresholds } from '../../frontend/src/utils/ratings.js';
 export {
   resolveEvaluationCycle,

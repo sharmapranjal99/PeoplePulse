@@ -6,8 +6,8 @@ import {
   createEvaluation,
   addEvaluationToEmployee,
   withDerivedScore,
-  createEmployeeId,
 } from '../shared.js';
+import { allocateEmployeeId, normalizeEmployeeIdParam } from '../services/employeeIdService.js';
 import { badRequest, conflict, notFound } from '../utils/httpError.js';
 import { ensureObject, string, email as emailField, number, oneOf, stringList } from '../utils/validate.js';
 import { latestTodayISO } from '../utils/dates.js';
@@ -15,12 +15,12 @@ import { latestTodayISO } from '../utils/dates.js';
 const MAX_ID_ATTEMPTS = 5;
 const MAX_SAVE_ATTEMPTS = 8; // optimistic-concurrency retries for simultaneous appraisals
 
-// Employee ids in routes are the public EMP-XXXXXXXX ids, always scoped to the
+// Employee ids in routes are the public ids (EMP-0001, …), always scoped to the
 // caller's organization (never a raw database id from the client).
 function employeeIdParam(req) {
-  const id = req.params.employeeId;
-  if (typeof id !== 'string' || !/^EMP-[0-9A-Fa-f]{4,8}$/.test(id)) throw notFound('Employee record not found. It may have been deleted.');
-  return id.toUpperCase();
+  const id = normalizeEmployeeIdParam(req.params.employeeId);
+  if (!id) throw notFound('Employee record not found. It may have been deleted.');
+  return id;
 }
 
 async function findEmployee(req) {
@@ -100,7 +100,9 @@ export const employeeController = {
       try {
         created = await Employee.create({
           organization: req.auth.organizationId,
-          employeeId: createEmployeeId(),
+          // Next number from the organization's atomic counter. A failed insert
+          // leaves a gap; allocated numbers are never reused.
+          employeeId: await allocateEmployeeId(req.auth.organizationId),
           status: 'Active',
           ...profile,
           // Same defaults as the original UI when optional fields are left blank
@@ -113,7 +115,9 @@ export const employeeController = {
         });
       } catch (err) {
         if (isDuplicate(err, 'email')) throw conflict(duplicateEmailMessage(profile.email));
-        if (!isDuplicate(err, 'employeeId')) throw err; // id clash: retry with a new random id
+        // A clash is only possible with an id written outside the counter (e.g. a
+        // legacy record); simply take the next number.
+        if (!isDuplicate(err, 'employeeId')) throw err;
       }
     }
     if (!created) throw conflict('Unable to generate a unique employee ID. Please try again.');
