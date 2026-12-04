@@ -13,7 +13,8 @@
     "start": "node src/server.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "lint": "eslint .",
-    "gen:jwt-secret": "node scripts/generate-jwt-secret.js"
+    "gen:jwt-secret": "node scripts/generate-jwt-secret.js",
+    "reset-password": "node scripts/reset-admin-password.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

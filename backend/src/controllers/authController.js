@@ -5,7 +5,7 @@ import { SESSION_COOKIE, signSessionToken, sessionCookieOptions, clearCookieOpti
 import { badRequest, conflict, unauthorized } from '../utils/httpError.js';
 import { ensureObject, string, email as emailField } from '../utils/validate.js';
 
-const BCRYPT_COST = 12;
+export const BCRYPT_COST = 12;
 export const PASSWORD_MIN = 8;
 const PASSWORD_MAX_BYTES = 72; // bcrypt ignores bytes beyond 72
 const INVALID_CREDENTIALS = 'Invalid email or password. Please verify your credentials.';
@@ -13,7 +13,7 @@ const INVALID_CREDENTIALS = 'Invalid email or password. Please verify your crede
 // the same time either way (no account-existence timing leak).
 const DUMMY_HASH = bcrypt.hashSync('peoplepulse-timing-equaliser', BCRYPT_COST);
 
-function validatePassword(value) {
+export function validatePassword(value) {
   if (typeof value !== 'string' || value.length === 0) throw badRequest('Password is required.');
   if (value.length < PASSWORD_MIN) throw badRequest(`Password must be at least ${PASSWORD_MIN} characters long.`);
   if (Buffer.byteLength(value, 'utf8') > PASSWORD_MAX_BYTES) throw badRequest('Password is too long (maximum 72 bytes).');
