@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search,
@@ -32,6 +32,7 @@ import { DEPARTMENTS, EVALUATION_PERIODS } from '../data/mockData';
 import { getTodayISO, getLatestValidEvaluation } from '../utils/evaluations';
 import { getRatingTier, getRatingBands, RATING_TIERS, RATING_BAR_CLASSES } from '../utils/ratings';
 import { resolveEvaluationCycle } from '../utils/settings';
+import { createInFlightGuard } from '../utils/inFlight';
 
 // Performance score filter option -> rating tier (same rules as badges and KPIs)
 const SCORE_FILTER_TIERS = {
@@ -75,9 +76,18 @@ export default function Employees() {
   const [newEvalDate, setNewEvalDate] = useState(getTodayISO());
   const [newEvalNotes, setNewEvalNotes] = useState('');
 
+  // Async-save safety for the appraisal form:
+  // - evalGuard: at most one appraisal request in flight (blocks double-clicks)
+  // - evalFormSession: changes every time the form is opened/closed, so a save that
+  //   finishes later can never close or reset a form opened after it was sent
+  const [evalGuard] = useState(createInFlightGuard);
+  const [savingEval, setSavingEval] = useState(false);
+  const evalFormSession = useRef(0);
+
   // Every newly opened appraisal form starts at the organization's default period;
   // a manual choice is kept while the form stays open.
   const toggleEvalForm = (show) => {
+    evalFormSession.current += 1;
     if (show) setNewEvalPeriod(resolveEvaluationCycle(settings));
     setShowAddEvalForm(show);
   };
@@ -130,24 +140,33 @@ export default function Employees() {
   // Submit new evaluation inside profile modal
   const handleRecordNewEvaluation = async (e) => {
     e.preventDefault();
-    if (!activeEmployeeModal) return;
+    if (!activeEmployeeModal || evalGuard.isPending()) return; // ignore double submits
 
+    const session = evalFormSession.current;
+    setSavingEval(true);
     try {
-      await recordEvaluation(activeEmployeeModal.id, {
-        score: Number(newEvalScore),
-        period: newEvalPeriod,
-        date: newEvalDate,
-        evaluator: user?.name || 'HR Administrator',
-        notes: newEvalNotes.trim(),
-      });
+      await evalGuard.run(() =>
+        recordEvaluation(activeEmployeeModal.id, {
+          score: Number(newEvalScore),
+          period: newEvalPeriod,
+          date: newEvalDate,
+          evaluator: user?.name || 'HR Administrator',
+          notes: newEvalNotes.trim(),
+        })
+      );
     } catch (err) {
       // Invalid appraisal (e.g. future date): keep the form open so HR can correct it
       showToast(err.message || 'Unable to record evaluation.', 'error');
       return;
+    } finally {
+      setSavingEval(false);
     }
 
-    setShowAddEvalForm(false);
-    setNewEvalNotes('');
+    // Only close/reset the form this save belongs to (not one opened since)
+    if (evalFormSession.current === session) {
+      setShowAddEvalForm(false);
+      setNewEvalNotes('');
+    }
   };
 
   return (
@@ -733,9 +752,11 @@ export default function Employees() {
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-lg shadow-xs"
+                        disabled={savingEval}
+                        aria-busy={savingEval}
+                        className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-lg shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        Save Evaluation
+                        {savingEval ? 'Saving…' : 'Save Evaluation'}
                       </button>
                     </div>
                   </form>

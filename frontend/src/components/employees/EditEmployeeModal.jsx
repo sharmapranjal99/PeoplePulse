@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { X, Save, Edit3, Briefcase, Building, AlertCircle } from 'lucide-react';
 import { DEPARTMENTS } from '../../data/mockData';
+import { createInFlightGuard } from '../../utils/inFlight';
 
 function EditEmployeeForm({ employee, onClose, onSave }) {
   const [formData, setFormData] = useState({
@@ -18,6 +19,16 @@ function EditEmployeeForm({ employee, onClose, onSave }) {
   const [errors, setErrors] = useState({});
   const [modalError, setModalError] = useState('');
 
+  // Async-save safety: one update request at a time (blocks double-clicks), and a
+  // save that finishes after this form was closed must not close another modal.
+  const [saveGuard] = useState(createInFlightGuard);
+  const [saving, setSaving] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -29,6 +40,7 @@ function EditEmployeeForm({ employee, onClose, onSave }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saveGuard.isPending()) return; // ignore double submits
     setModalError('');
 
     const newErrors = {};
@@ -48,13 +60,14 @@ function EditEmployeeForm({ employee, onClose, onSave }) {
       return;
     }
 
+    setSaving(true);
     try {
       const skillsArray = formData.skills
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
 
-      await onSave(employee.id, {
+      await saveGuard.run(() => onSave(employee.id, {
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
         role: formData.role.trim() || 'Staff Specialist',
@@ -65,10 +78,12 @@ function EditEmployeeForm({ employee, onClose, onSave }) {
         manager: formData.manager.trim(),
         location: formData.location.trim(),
         skills: skillsArray,
-      });
-      onClose();
+      }));
+      if (mounted.current) onClose(); // this form is still open: close it
     } catch (err) {
-      setModalError(err.message || 'Error updating employee record.');
+      if (mounted.current) setModalError(err.message || 'Error updating employee record.');
+    } finally {
+      if (mounted.current) setSaving(false);
     }
   };
 
@@ -273,9 +288,11 @@ function EditEmployeeForm({ employee, onClose, onSave }) {
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow-xs transition-colors"
+              disabled={saving}
+              aria-busy={saving}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Save className="w-3.5 h-3.5" /> Save Changes
+              <Save className="w-3.5 h-3.5" /> {saving ? 'Saving…' : 'Save Changes'}
             </button>
           </div>
         </form>
