@@ -87,7 +87,7 @@ export default function Navbar({ onMenuClick }) {
       case '/ai-recommendations':
         return {
           title: 'AI Recommendation System',
-          subtitle: 'Promotion readiness, ranking, training suggestions & AI feedback modules',
+          subtitle: 'Promotion opportunities, ranking, training suggestions & AI feedback',
         };
       case '/settings':
         return {
@@ -254,7 +254,7 @@ export default function Navbar({ onMenuClick }) {
                   }}
                   className="w-full px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
                 >
-                  <Sparkles className="w-4 h-4 text-indigo-500" /> AI Modules
+                  <Sparkles className="w-4 h-4 text-indigo-500" /> AI Recommendations
                 </button>
               </div>
 

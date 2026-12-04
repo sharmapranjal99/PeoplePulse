@@ -4,16 +4,13 @@ import {
   Save,
   Shield,
   Bell,
-  Database,
   Cpu,
-  AlertCircle,
   RotateCcw,
 } from 'lucide-react';
 import { useEmployees } from '../context/EmployeeContext';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_SETTINGS, EVALUATION_PERIODS } from '../data/mockData';
 import { resolveEvaluationCycle } from '../utils/settings';
-import { API_BASE_URL } from '../config';
 
 export default function Settings() {
   const { settings, updateSettings, showToast } = useEmployees();
@@ -153,16 +150,6 @@ export default function Settings() {
           }`}
         >
           Notification Settings
-        </button>
-        <button
-          onClick={() => setActiveTab('api')}
-          className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-all ${
-            activeTab === 'api'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          API & Gateway
         </button>
       </div>
 
@@ -346,53 +333,6 @@ export default function Settings() {
                   </span>
                 </div>
               </label>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 4: API & Database Gateway */}
-        {activeTab === 'api' && (
-          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-6">
-            <div className="flex items-center justify-between pb-2 mb-4 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                <Database className="w-4 h-4 text-emerald-600" /> Backend API & Database Gateway
-              </h3>
-              <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-                Backend Connection Status: Offline / Not Connected
-              </span>
-            </div>
-
-            <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200/80 flex items-start gap-3 text-xs text-amber-900">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold mb-0.5">Standalone Client Mode Active</p>
-                <p className="text-amber-800 leading-relaxed">
-                  The frontend is currently operating in standalone mode with isolated organization data stored in browser LocalStorage. 
-                  No remote backend server or database credentials are exposed in frontend code.
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 space-y-4 text-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="font-semibold text-slate-700">Target Express API Endpoint</span>
-                <input
-                  type="text"
-                  readOnly
-                  value={API_BASE_URL}
-                  aria-label="Configured API base URL (read-only)"
-                  title="Configured via VITE_API_BASE_URL at build time"
-                  className="w-full sm:w-80 px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-slate-800 text-xs outline-none"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-700">API Configuration Status</span>
-                <span className="text-slate-600 font-medium">Configured via VITE_API_BASE_URL at build time (read-only)</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-700">Database Connection</span>
-                <span className="text-slate-500 font-mono">MongoDB (Not Connected - Standalone)</span>
-              </div>
             </div>
           </div>
         )}

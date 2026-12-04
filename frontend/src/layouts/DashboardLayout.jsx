@@ -47,16 +47,12 @@ export default function DashboardLayout() {
         {/* Footer */}
         <footer className="border-t border-slate-200/80 bg-white px-6 py-4 text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-700">PeoplePulse AI</span>
+            <span className="font-semibold text-slate-700">PeoplePulse</span>
             <span>—</span>
-            <span>Enterprise Performance Analytics & Recommendation System</span>
+            <span>Employee Performance Analytics</span>
           </div>
-          <div className="flex items-center gap-4 text-slate-500">
-            <span className="hover:text-blue-600 cursor-pointer">Security Compliance (SOC2)</span>
-            <span>•</span>
-            <span className="hover:text-blue-600 cursor-pointer">API Status</span>
-            <span>•</span>
-            <span>v2.4.0-prod</span>
+          <div className="text-slate-500">
+            © {new Date().getFullYear()} PeoplePulse
           </div>
         </footer>
       </div>

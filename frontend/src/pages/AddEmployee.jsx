@@ -339,7 +339,7 @@ export default function AddEmployee() {
                 </span>
               </div>
 
-              {/* Mandatory Helper Text */}
+              {/* Helper text */}
               <div className="p-3 mb-4 rounded-xl bg-blue-50 border border-blue-200/80 text-blue-900 text-xs flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
                 <span>Performance score is assigned by HR/Admin based on employee performance evaluation.</span>

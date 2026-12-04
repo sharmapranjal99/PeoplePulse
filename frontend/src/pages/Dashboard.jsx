@@ -107,10 +107,10 @@ export default function Dashboard() {
           </div>
           <div>
             <h4 className="text-sm font-bold text-slate-900">
-              AI Recommendation System (4 Mandatory ESE Modules)
+              AI Recommendations
             </h4>
             <p className="text-xs text-slate-600 mt-0.5">
-              Promotion Recommendations, Employee Ranking, Training Suggestions, and AI Feedback Generation staged for {employees.length} employee records.
+              Promotion opportunities, employee ranking, training suggestions and AI-powered appraisal feedback for your {employees.length} employees.
             </p>
           </div>
         </div>
@@ -119,7 +119,7 @@ export default function Dashboard() {
           to="/ai-recommendations"
           className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2.5 rounded-xl shadow-xs transition-colors shrink-0"
         >
-          View AI Modules <ArrowRight className="w-4 h-4" />
+          View Recommendations <ArrowRight className="w-4 h-4" />
         </Link>
       </section>
     </div>

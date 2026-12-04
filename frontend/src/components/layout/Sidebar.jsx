@@ -29,7 +29,6 @@ export default function Sidebar({ isOpen, onClose }) {
       name: 'AI Recommendations',
       path: '/ai-recommendations',
       icon: Sparkles,
-      badge: 'ESE Modules',
     },
     { name: 'Settings', path: '/settings', icon: Settings },
   ];
