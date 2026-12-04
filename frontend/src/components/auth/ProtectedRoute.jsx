@@ -9,7 +9,7 @@ export default function ProtectedRoute({ children }) {
   if (checking) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-xs text-slate-500" role="status" aria-live="polite">
-        Restoring your session…
+        Restoring your session… This can take up to a minute if the server was idle.
       </div>
     );
   }

@@ -11,8 +11,10 @@ import { createAiService } from './services/aiService.js';
 export function createApp(config, { rateLimits = DEFAULT_LIMITS, aiService = createAiService(config.groq) } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  // Behind a hosting proxy (production) use the real client IP for rate limits
-  if (config.isProduction) app.set('trust proxy', 1);
+  // Trust exactly the configured number of proxy hops (never "true"), so a client
+  // cannot choose its own IP by sending X-Forwarded-For (see TRUST_PROXY_HOPS).
+  const hops = config.trustProxyHops ?? (config.isProduction ? 1 : 0);
+  if (hops > 0) app.set('trust proxy', hops);
 
   app.use(helmet());
   app.use(

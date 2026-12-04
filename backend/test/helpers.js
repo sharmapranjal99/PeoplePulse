@@ -15,7 +15,9 @@ if (!TEST_DB.endsWith('_test') || TEST_DB === base.dbName) throw new Error('Refu
 export const config = Object.freeze({ ...base, dbName: TEST_DB, groq: Object.freeze({ ...base.groq }) });
 
 const GENEROUS = {
+  loginAccount: { windowMs: 60_000, limit: 10_000 },
   login: { windowMs: 60_000, limit: 10_000 },
+  registerGlobal: { windowMs: 60_000, limit: 10_000 },
   register: { windowMs: 60_000, limit: 10_000 },
   ai: { windowMs: 60_000, limit: 10_000 },
 };
@@ -38,10 +40,10 @@ export async function resetTestDatabase() {
   await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
 }
 
-export async function startTestServer({ rateLimits = GENEROUS, aiService } = {}) {
+export async function startTestServer({ rateLimits = GENEROUS, aiService, configOverrides = {} } = {}) {
   if (mongoose.connection.readyState !== 1) await connectDatabase(config);
   if (mongoose.connection.db.databaseName !== TEST_DB) throw new Error('Connected to the wrong database.');
-  const app = createApp(config, { rateLimits, ...(aiService ? { aiService } : {}) });
+  const app = createApp({ ...config, ...configOverrides }, { rateLimits: { ...GENEROUS, ...rateLimits }, ...(aiService ? { aiService } : {}) });
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   const url = `http://127.0.0.1:${server.address().port}/api`;

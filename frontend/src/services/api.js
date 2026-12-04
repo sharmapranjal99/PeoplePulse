@@ -21,10 +21,37 @@ const api = axios.create({
 export const authEvents = new EventTarget();
 export const SESSION_EXPIRED = 'session-expired';
 
+// ---- Cold starts (free hosting tiers sleep when idle and take ~1 minute to wake) ----
+// Only READ requests (GET) are retried automatically: retrying a write could create
+// duplicates. A GET is retried when the server is unreachable, times out, answers
+// 502/503/504, or returns a non-JSON "waking up" page instead of API JSON.
+const MAX_GET_RETRIES = 3;
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function retryGet(config) {
+  config.__retryCount = (config.__retryCount || 0) + 1;
+  await wait(config.__retryCount * 3000); // 3 s, 6 s, 9 s
+  return api(config);
+}
+
+const canRetry = (config) =>
+  Boolean(config) && (config.method || 'get').toLowerCase() === 'get' && (config.__retryCount || 0) < MAX_GET_RETRIES;
+
 // Converts any failure into an Error with a user-facing message from the server.
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
+  (response) => {
+    const isJson = /application\/json/i.test(response.headers?.['content-type'] || '');
+    if (isJson || response.status === 204) return response;
+    if (canRetry(response.config)) return retryGet(response.config);
+    const notJson = new Error('The PeoplePulse server is starting up. Please try again in a moment.');
+    notJson.status = response.status;
+    return Promise.reject(notJson);
+  },
+  async (error) => {
+    if (error.code !== 'ERR_CANCELED' && canRetry(error.config) && (!error.response || RETRYABLE_STATUS.has(error.response.status))) {
+      return retryGet(error.config);
+    }
     const status = error.response?.status;
     const serverMessage = error.response?.data?.error?.message;
     const message =

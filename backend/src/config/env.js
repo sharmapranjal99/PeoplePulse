@@ -69,6 +69,16 @@ export function getConfig(env = process.env) {
   const dnsServers = parseOrigins(env.DNS_SERVERS);
   if (dnsServers.some((ip) => !isIP(ip))) problems.push('DNS_SERVERS must be a comma-separated list of IP addresses');
 
+  // Number of reverse proxies in front of Express whose X-Forwarded-For entries are
+  // trusted (Render = 1; Vercel → Render = 2 once verified). Default: 1 in
+  // production, 0 (none) otherwise. Rate limiting does not rely on this alone.
+  const trustProxyHops = env.TRUST_PROXY_HOPS === undefined || env.TRUST_PROXY_HOPS === ''
+    ? (nodeEnv === 'production' ? 1 : 0)
+    : Number(env.TRUST_PROXY_HOPS);
+  if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) {
+    problems.push('TRUST_PROXY_HOPS must be an integer between 0 and 5');
+  }
+
   if (problems.length) {
     const error = new Error(`Invalid configuration:\n - ${problems.join('\n - ')}`);
     error.code = 'CONFIG_INVALID';
@@ -86,6 +96,7 @@ export function getConfig(env = process.env) {
     jwtSecret,
     clientOrigins,
     dnsServers,
+    trustProxyHops,
     groq: Object.freeze({
       apiKey: groqApiKey,
       enabled: groqApiKey.length > 0,
